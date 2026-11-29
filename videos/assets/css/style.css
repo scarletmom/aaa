@@ -535,12 +535,12 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
   background: var(--img-bg);
 }
 .thumb__img {
+  position: relative;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transition: transform .3s;
 }
-.thumb__img--fit { position: relative; object-fit: contain; }
 .thumb__fill {
   position: absolute;
   inset: 0;

@@ -359,15 +359,15 @@
 
   const timeBadge = (text) => (text ? `<span class="badge">${esc(text)}</span>` : '');
 
-  function thumb(image, duration, { eager = false, fit = false, className = '' } = {}) {
+  function thumb(image, duration, { eager = false, className = '' } = {}) {
     const src = httpUrl(image);
     const loading = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
     const img = (cls, hidden = false) =>
       `<img class="${cls}" src="${esc(src)}" alt=""${hidden ? ' aria-hidden="true"' : ''} ${loading} decoding="async" referrerpolicy="no-referrer">`;
-    // Fitted thumbnails can be portrait: the whole image sits over a blurred fill of itself instead of being cropped.
+    // Any aspect ratio shows whole: the image sits over a blurred fill of itself instead of being cropped.
     const picture = !src
       ? `<span class="thumb__empty">${icons.playSolid(28)}</span>`
-      : fit ? img('thumb__fill', true) + img('thumb__img thumb__img--fit') : img('thumb__img');
+      : img('thumb__fill', true) + img('thumb__img');
     return `<span class="thumb ${className}">${picture}${timeBadge(duration)}</span>`;
   }
 
@@ -845,7 +845,7 @@
     const article = `
       <article class="watch__main">
         <button class="poster" type="button" data-blogsite="${esc(blogsitePaths.video(video.tag))}" aria-label="Watch this video"${canWatch ? '' : ' disabled'}>
-          ${thumb(video.thumbnail, '', { eager: true, fit: true, className: 'thumb--poster' })}
+          ${thumb(video.thumbnail, '', { eager: true, className: 'thumb--poster' })}
           <span class="poster__play">${icons.playSolid(30)}</span>
         </button>
 

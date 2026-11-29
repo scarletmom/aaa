@@ -24,12 +24,21 @@ function Badge({ video }: { video: CatalogVideo }) {
   return null;
 }
 
+/** The whole thumbnail (image or GIF) over a blurred fill of itself, so any aspect ratio shows uncropped. */
+export function FittedThumb({ src }: { src: string }) {
+  if (!src) return <span className="grid size-full place-items-center text-muted"><PlaySolidIcon size={28} /></span>;
+  return (
+    <>
+      <img src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-xl" />
+      <img src={src} alt="" loading="lazy" decoding="async" className="relative size-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />
+    </>
+  );
+}
+
 export function Thumb({ video, className }: { video: CatalogVideo; className?: string }) {
   return (
     <span className={cn('relative block aspect-video overflow-hidden rounded-xl bg-img', className)}>
-      {video.poster
-        ? <img src={video.poster} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-        : <span className="grid size-full place-items-center text-muted"><PlaySolidIcon size={28} /></span>}
+      <FittedThumb src={video.poster} />
       <span className="absolute right-2 bottom-2"><Badge video={video} /></span>
     </span>
   );

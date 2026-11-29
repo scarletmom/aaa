@@ -4,18 +4,15 @@ import Link from 'next/link';
 import { useId } from 'react';
 import { shortUrl } from '@/lib/format';
 import type { CatalogVideo } from '@/lib/videos';
-import { PlaySolidIcon } from '../ui/Icons';
 import { blockTitle } from './styles';
-import { videoStats } from './VideoCard';
+import { FittedThumb, videoStats } from './VideoCard';
 
 function ShortCard({ video }: { video: CatalogVideo }) {
   const meta = videoStats(video).join(' · ');
   return (
     <Link href={shortUrl(video.id)} className="group block w-[168px] flex-none snap-start sm:w-[196px]">
       <span className="relative block aspect-[9/16] overflow-hidden rounded-xl bg-img">
-        {video.poster
-          ? <img src={video.poster} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-          : <span className="grid size-full place-items-center text-muted"><PlaySolidIcon size={28} /></span>}
+        <FittedThumb src={video.poster} />
         {video.duration && (
           <span className="absolute right-2 bottom-2 rounded-[5px] bg-black/80 px-1.5 py-px text-[12px] font-semibold text-white tabular-nums">{video.duration}</span>
         )}
