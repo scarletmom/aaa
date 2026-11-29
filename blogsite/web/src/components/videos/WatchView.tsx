@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { episodeLabel, episodeName, pushEpisodeUrl, titleWithEpisode } from '@/lib/episodes';
 import { cn } from '@/lib/cn';
-import { videoUrl } from '@/lib/format';
+import { categoryUrl, videoUrl } from '@/lib/format';
 import type { Comment } from '@/lib/comments';
 import type { CatalogVideo, Episode } from '@/lib/videos';
 import { ChevronIcon } from '../ui/Icons';
@@ -30,6 +31,8 @@ interface WatchViewProps {
   comments: Comment[];
   onEpisodes: (episodes: Episode[], playing: number) => void;
 }
+
+const channelPillClass = 'mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1';
 
 export default function WatchView({ video, playEndpoint, upNext, moreVideos, channelPoster, episode, requestedEpisode, start, comments, onEpisodes }: WatchViewProps) {
   // Keyed by video so the description starts hidden again on the next video.
@@ -74,12 +77,17 @@ export default function WatchView({ video, playEndpoint, upNext, moreVideos, cha
           </div>
         )}
 
-        {video.channel && (
-          <p className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1">
+        {video.channel && (video.channelSlug ? (
+          <Link href={categoryUrl(video.channelSlug)} className={cn(channelPillClass, 'transition-colors hover:bg-surface-2')}>
+            <ChannelAvatar name={video.channel} src={channelPoster} className="size-8 text-[11px]" />
+            <span className="truncate text-[14px] font-bold">{video.channel}</span>
+          </Link>
+        ) : (
+          <p className={channelPillClass}>
             <ChannelAvatar name={video.channel} src={channelPoster} className="size-8 text-[11px]" />
             <span className="truncate text-[14px] font-bold">{video.channel}</span>
           </p>
-        )}
+        ))}
 
         {video.episodes.length > 0 && <EpisodeList video={video} current={episode} />}
 

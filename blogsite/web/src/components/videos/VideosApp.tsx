@@ -30,6 +30,7 @@ import ViewerAds from '../site/ViewerAds';
 import AccessGate from './AccessGate';
 import AdBlockDialog, { useAdBlockCheck } from './AdBlockDialog';
 import Catalog from './Catalog';
+import CategoryView from './CategoryView';
 import ChannelsView from './ChannelsView';
 import ImageResults from './ImageResults';
 import ShortsFeed from './ShortsFeed';
@@ -95,6 +96,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const onChannels = !activeId && searchParams.get('tab') === 'channels';
   // Sent by the blog's Terabox Player page; it plays once and then leaves the address.
   const teraboxLink = onTerabox ? searchParams.get('link') ?? '' : '';
+  const categorySlug = !activeId && !onTerabox && !onChannels ? searchParams.get('category') ?? '' : '';
   const shortId = activeId ? null : searchParams.get('short');
   // In the address, so the channels page can link to a filtered home page and Back undoes a filter.
   const channel = searchParams.get('channel') ?? '';
@@ -142,6 +144,14 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   // The last page stays up while the next one loads.
   const [shownPage, setShownPage] = useState<VideoPage | null>(null);
   if (paged.status === 'ready' && paged.data !== shownPage) setShownPage(paged.data);
+  const [categoryTurn, setCategoryTurn] = useState({ slug: '', page: 1 });
+  const categoryPage = categoryTurn.slug === categorySlug ? categoryTurn.page : 1;
+  const categoryRequest = categorySlug ? JSON.stringify({ page: categoryPage, query: '', channel: '', category: categorySlug }) : null;
+  const categoryLoad = useAccountLoad('page', accountId, categoryRequest, loadPage, { keepMs: CATALOG_KEEP_MS });
+  // Kept with its slug so another category's page never shows under this one's name.
+  const [shownCategory, setShownCategory] = useState<{ slug: string; page: VideoPage } | null>(null);
+  if (categoryLoad.status === 'ready' && categoryLoad.data !== shownCategory?.page) setShownCategory({ slug: categorySlug, page: categoryLoad.data });
+  const categoryShown = shownCategory?.slug === categorySlug ? shownCategory.page : null;
   const shortsLoad = useAccountLoad('shorts', accountId, '', loadShorts, { keepMs: CATALOG_KEEP_MS });
   const shorts = shortsLoad.status === 'ready' ? shortsLoad.data : NO_VIDEOS;
   const [teraboxTurn, setTeraboxTurn] = useState<{ sort: TeraboxSort; page: number }>({ sort: 'trending', page: 1 });
@@ -175,7 +185,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
 
   const search = (value: string) => {
     setQuery(value);
-    if ((active || onTerabox || onChannels || shortId) && value) router.push(channel ? channelUrl(channel) : videosUrl);
+    if ((active || onTerabox || onChannels || shortId || categorySlug) && value) router.push(channel ? channelUrl(channel) : videosUrl);
   };
 
   const openSearch = () => {
@@ -196,7 +206,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const searchByImage = (file: File) => {
     setQuery('');
     imageSearch.start(file);
-    if (active || onTerabox || onChannels || shortId) router.push(videosUrl);
+    if (active || onTerabox || onChannels || shortId || categorySlug) router.push(videosUrl);
   };
 
   const chooseChannel = (name: string) => router.push(name ? channelUrl(name) : videosUrl);
@@ -257,6 +267,15 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
         listingBusy={teraboxLoad.status === 'loading'}
       />
     );
+  } else if (categorySlug) {
+    content = categoryShown && categoryLoad.status !== 'error'
+      ? <CategoryView
+          slug={categorySlug}
+          page={categoryShown}
+          onPage={(next) => setCategoryTurn({ slug: categorySlug, page: next })}
+          busy={categoryLoad.status === 'loading'}
+        />
+      : loadStatus(categoryLoad);
   } else if (onChannels) {
     content = shownPage ? <ChannelsView channels={shownPage.channels} active={channel} /> : loadStatus(paged);
   } else if (imageSearch.search) {

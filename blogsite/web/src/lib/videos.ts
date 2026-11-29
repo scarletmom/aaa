@@ -19,6 +19,8 @@ export interface CatalogVideo {
   title: string;
   description: string;
   channel: string;
+  /** The channel's category slug, for its category page; empty when the video has no category. */
+  channelSlug: string;
   poster: string;
   tags: string[];
   publishedAt: string | null;
@@ -45,7 +47,7 @@ interface ApiVideo {
   views: number;
   durationSeconds: number | null;
   createdAt: string | null;
-  category: { name: string; avatar?: string } | null;
+  category: { name: string; slug?: string; avatar?: string } | null;
 }
 
 const twoDigits = (value: number) => String(value).padStart(2, '0');
@@ -65,6 +67,7 @@ function toCatalogVideo(video: ApiVideo): CatalogVideo {
     title: video.title,
     description: video.description ?? '',
     channel: video.category?.name ?? '',
+    channelSlug: video.category?.slug ?? '',
     poster: video.thumbnail ?? '',
     tags: [],
     publishedAt: video.createdAt ?? null,
@@ -86,6 +89,7 @@ export async function fetchVideos(token: string): Promise<CatalogVideo[]> {
 
 export interface Channel {
   name: string;
+  slug: string;
   avatar: string;
   /** How many published videos it has. */
   count: number;
@@ -95,6 +99,8 @@ export interface PageRequest {
   page: number;
   query: string;
   channel: string;
+  /** A category slug; its page lists only that category's videos. */
+  category?: string;
 }
 
 export interface VideoPage {
@@ -107,10 +113,11 @@ export interface VideoPage {
 }
 
 /** One page of the catalogue, filtered on the server. */
-export async function fetchVideoPage({ page, query, channel }: PageRequest, token: string): Promise<VideoPage> {
+export async function fetchVideoPage({ page, query, channel, category }: PageRequest, token: string): Promise<VideoPage> {
   const params = new URLSearchParams({ page: String(page) });
   if (query) params.set('q', query);
   if (channel) params.set('channel', channel);
+  if (category) params.set('category', category);
   const data = await apiRequest<Partial<Omit<VideoPage, 'videos'>> & { videos: ApiVideo[] }>(`/api/videos?${params}`, { token });
   const videos = data.videos.map(toCatalogVideo);
   if (data.pages !== undefined && data.channels) return { ...data, videos } as VideoPage;
@@ -121,7 +128,7 @@ export async function fetchVideoPage({ page, query, channel }: PageRequest, toke
     if (!name) continue;
     const known = channels.get(name);
     if (known) known.count += 1;
-    else channels.set(name, { name, avatar: video.category?.avatar || video.thumbnail, count: 1 });
+    else channels.set(name, { name, slug: video.category?.slug ?? '', avatar: video.category?.avatar || video.thumbnail, count: 1 });
   }
   const sorted = [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));
   return { videos, page: 1, pages: 1, total: videos.length, channels: sorted };
@@ -165,6 +172,7 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     title: short.title,
     description: '',
     channel: short.category?.name ?? '',
+    channelSlug: '',
     poster: short.thumbnail ?? '',
     tags: [],
     publishedAt: short.createdAt ?? null,

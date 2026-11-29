@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { channelUrl } from '@/lib/format';
+import { categoryUrl } from '@/lib/format';
 import type { Channel } from '@/lib/videos';
 import { ChannelAvatar } from './VideoCard';
 
-const videoCount = (count: number) => `${count.toLocaleString('en-GB')} ${count === 1 ? 'video' : 'videos'}`;
+export const videoCount = (count: number) => `${count.toLocaleString('en-GB')} ${count === 1 ? 'video' : 'videos'}`;
 
-/** Every channel; picking one opens the home page filtered to it. */
+/** Every channel; picking one opens its category page. */
 export default function ChannelsView({ channels, active }: { channels: Channel[]; active: string }) {
   return (
     <section aria-labelledby="channels-title" className="pt-5 pb-14">
@@ -20,7 +20,7 @@ export default function ChannelsView({ channels, active }: { channels: Channel[]
           {channels.map((channel) => (
             <li key={channel.name}>
               <Link
-                href={channelUrl(channel.name)}
+                href={categoryUrl(channel.slug)}
                 aria-current={active === channel.name ? 'true' : undefined}
                 className="flex items-center gap-3 rounded-[14px] border border-line bg-surface p-3 transition-colors hover:border-fg-2 aria-[current=true]:border-fg"
               >

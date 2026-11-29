@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Local static server that mirrors the host's rewrites: /r/<tag> serves watch.html, and .html is optional.
+// Local static server that mirrors the host's rewrites: /r/<tag> serves watch.html, /c and /c/<slug> serve index.html,
+//, and .html is optional.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +14,7 @@ const TYPES = {
 
 function resolve(pathname) {
   if (/^\/r\/[^/]+\/?$/.test(pathname)) return path.join(ROOT, 'watch.html');
+  if (/^\/c(?:\/[^/]+)?\/?$/.test(pathname)) return path.join(ROOT, 'index.html');
   const file = path.join(ROOT, path.normalize(decodeURIComponent(pathname)));
   if (!file.startsWith(ROOT)) return null;
   for (const candidate of [file, `${file}.html`, path.join(file, 'index.html')]) {

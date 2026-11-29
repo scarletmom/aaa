@@ -69,6 +69,8 @@ export const teraboxPlayerUrl = '/terabox/';
 /** Opens the Terabox tab and plays `link` there. Not `url=`: query-parser.js would move that out of the address. */
 export const teraboxWatchUrl = (link: string) => `${teraboxTabUrl}&link=${encodeURIComponent(link)}`;
 export const channelsTabUrl = '/videos/?tab=channels';
+/** Every video in one category, by its slug (the server's slug of the category name). */
+export const categoryUrl = (slug: string) => `/videos/?category=${encodeURIComponent(slug)}`;
 export const channelUrl = (name: string) => `/videos/?channel=${encodeURIComponent(name)}`;
 export const shortUrl = (id: string) => `/videos/?short=${encodeURIComponent(id)}`;
 export const videoUrl = (id: string, episode?: number) =>

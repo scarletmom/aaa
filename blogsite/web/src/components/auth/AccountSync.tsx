@@ -7,6 +7,7 @@ import { moveOwnComments } from '@/lib/comments';
 import { canWatchVideos } from '@/lib/roles';
 import { clearSession, getSession, saveSession } from '@/lib/session';
 import AuthDialog from './AuthDialog';
+import type { AuthMode } from './AuthPanel';
 
 /**
  * Runs once per full page load: a videos-site pass upgrades the signed-in Member or opens the register dialog,
@@ -15,10 +16,13 @@ import AuthDialog from './AuthDialog';
 export default function AccountSync() {
   const router = useRouter();
   const [videosPass, setVideosPass] = useState('');
+  // The videos site's Log in button adds auth=signin; its other links open the register form.
+  const [videosMode, setVideosMode] = useState<AuthMode>('register');
   // Why this device was just signed out, when the server says (another device took its place).
   const [signedOutNotice, setSignedOutNotice] = useState('');
 
   useEffect(() => {
+    const wantsSignIn = /[#&]auth=signin(?:&|$)/.test(window.location.hash);
     const pass = takeVideosPassFromUrl();
     const session = getSession();
 
@@ -38,7 +42,10 @@ export default function AccountSync() {
             goToVideo();
           })
           .catch(() => { /* an expired pass leaves the account as it was */ });
-      } else setVideosPass(pass);
+      } else {
+        if (wantsSignIn) setVideosMode('signIn');
+        setVideosPass(pass);
+      }
     }
 
     if (!session) return;
@@ -59,5 +66,5 @@ export default function AccountSync() {
   if (signedOutNotice) {
     return <AuthDialog open onClose={() => setSignedOutNotice('')} initialMode="signIn" notice={signedOutNotice} />;
   }
-  return <AuthDialog open={Boolean(videosPass)} onClose={() => setVideosPass('')} initialMode="register" videosPass={videosPass} />;
+  return <AuthDialog open={Boolean(videosPass)} onClose={() => setVideosPass('')} initialMode={videosMode} videosPass={videosPass} />;
 }

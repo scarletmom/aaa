@@ -131,7 +131,7 @@ function channelsOf(all) {
     const name = video.category?.name;
     if (!name) continue;
     const known = channels.get(name);
-    if (!known) channels.set(name, { name, avatar: video.category.avatar || video.thumbnail, count: 1 });
+    if (!known) channels.set(name, { name, slug: video.category.slug, avatar: video.category.avatar || video.thumbnail, count: 1 });
     else {
       known.count += 1;
       if (!known.avatar) known.avatar = video.thumbnail;
@@ -140,13 +140,20 @@ function channelsOf(all) {
   return [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** One page of the catalogue, filtered by search words and channel; `channels` always lists every channel. */
-function pageOf(all, { page, pageSize, q, channel } = {}) {
+/**
+ * One page of the catalogue, filtered by search words and a channel (by name) or category (by slug); `channels` always
+ * lists every channel.
+ */
+function pageOf(all, { page, pageSize, q, channel, category } = {}) {
   const size = Math.min(Math.max(Math.floor(Number(pageSize)) || PAGE_SIZE, 1), MAX_PAGE_SIZE);
   const needle = String(q ?? "").trim().toLowerCase();
   const channelName = String(channel ?? "");
+  const categorySlug = String(category ?? "");
   const matching = all.filter(
-    (video) => (!channelName || video.category?.name === channelName) && (!needle || matchesQuery(video, needle))
+    (video) =>
+      (!channelName || video.category?.name === channelName) &&
+      (!categorySlug || video.category?.slug === categorySlug) &&
+      (!needle || matchesQuery(video, needle))
   );
   const pages = Math.max(Math.ceil(matching.length / size), 1);
   const current = Math.min(Math.max(Math.floor(Number(page)) || 1, 1), pages);
