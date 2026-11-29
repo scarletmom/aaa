@@ -121,10 +121,17 @@ export function WatchLayout({ children, upNext, moreVideos }: { children: ReactN
 }
 
 function EpisodeList({ video, current }: { video: CatalogVideo; current: number }) {
-  const open = (event: MouseEvent, episode: number) => {
+  // The address (and so `current`) updates in a transition; light up the pick at once so the click never looks lost.
+  const [pick, setPick] = useState<{ index: number; from: number } | null>(null);
+  if (pick && pick.from !== current) setPick(null);
+  const shown = pick && pick.from === current ? pick.index : current;
+
+  const open = (event: MouseEvent, index: number) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    pushEpisodeUrl(video.id, episode);
+    if (index === shown) return;
+    setPick({ index, from: current });
+    pushEpisodeUrl(video.id, index + 1);
   };
 
   return (
@@ -135,9 +142,9 @@ function EpisodeList({ video, current }: { video: CatalogVideo; current: number 
           <li key={index} className="max-w-full">
             <a
               href={videoUrl(video.id, index + 1)}
-              onClick={(event) => open(event, index + 1)}
+              onClick={(event) => open(event, index)}
               title={episodeName(video, index)}
-              aria-current={index === current ? 'page' : undefined}
+              aria-current={index === shown ? 'page' : undefined}
               className="block max-w-full min-w-12 truncate rounded-md border border-line bg-surface px-3 py-1.5 text-center text-[14px] font-semibold tabular-nums transition-colors hover:border-fg aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-white"
             >
               {episodeLabel(video, index)}

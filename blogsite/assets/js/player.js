@@ -1187,6 +1187,8 @@
       osdTimer: 0,
       toastTimer: 0,
       bufferingTimer: 0,
+      startRun: 0,
+      switchingTo: 0,
       lastPointerType: 'mouse',
       lastTap: { time: 0, x: 0 },
       lastSavedAt: 0,
@@ -1929,15 +1931,35 @@
       window.parent.postMessage({ type: 'ledger-player:episode', episode: number }, location.origin);
     }
 
+    function markEpisode(index) {
+      main.querySelectorAll('.episode-list__item').forEach((link, i) => {
+        if (i === index) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+    }
+
     // Switches in place, so fullscreen and the page around the player survive. The endpoint is fetched again
-    // for fresh signed links, as the reload this replaces did.
+    // for fresh signed links, as the reload this replaces did. The old episode stops and the loading screen shows
+    // at once, so the pick never looks ignored; when picks overlap, only the latest one plays.
     async function switchEpisode(number) {
       const episode = meta.episodes[number - 1];
-      if (!episode || number - 1 === meta.episodeIndex || !request.endpoint) return;
+      const target = state.switchingTo || meta.episodeIndex + 1;
+      if (!episode || number === target || !request.endpoint) return;
+      state.switchingTo = number;
       cancelUpNext();
       closeSettings();
       state.lastSavedAt = 0;
-      savePosition();
+      if (state.started) savePosition();
+
+      ++state.startRun;
+      state.session.destroy();
+      state.session = withDefaults({ name: '' });
+      state.started = false;
+      video.pause();
+      setBuffering(false);
+      markEpisode(number - 1);
+      el.status.innerHTML = `<div><span class="spinner" aria-hidden="true"></span><p>Loading ${esc(episodeName(meta, number - 1) || 'episode')}…</p></div>`;
+      el.status.hidden = false;
 
       const endpoint = new URL(request.endpoint, document.baseURI).href;
       const next = { ...request, ep: number, start: 0 };
@@ -1947,6 +1969,8 @@
         selectEpisode(fresh, next);
         await resolveSource(fresh);
       } catch { /* fall through to a full load */ }
+      if (state.switchingTo !== number) return;
+      state.switchingTo = 0;
       if (!fresh?.sources.length) {
         const href = request.embed
           ? `${playerHref('endpoint', endpoint).replace('?', `?embed=1&share=${encodeURIComponent(request.share ? shareFor(number) : '')}&`)}&ep=${number}`
@@ -1963,17 +1987,9 @@
       const title = withEpisode(meta, meta.title || streamTitle(new URL(meta.sources[0].url)));
       if (el.title) el.title.textContent = title;
       if (!request.embed) document.title = `${title} · Player`;
-      main.querySelectorAll('.episode-list__item').forEach((link, i) => {
-        if (i === meta.episodeIndex) link.setAttribute('aria-current', 'page');
-        else link.removeAttribute('aria-current');
-      });
+      markEpisode(meta.episodeIndex);
       announceEpisode(number);
-
-      state.session.destroy();
-      state.session = withDefaults({ name: '' });
-      state.started = false;
       el.status.innerHTML = '<div><span class="spinner" aria-hidden="true"></span><p>Connecting to stream…</p></div>';
-      el.status.hidden = false;
       start();
     }
 
@@ -2060,6 +2076,7 @@
     // ----- Start-up -----
 
     async function start() {
+      const run = ++state.startRun;
       let lastError = null;
 
       for (const source of meta.sources) {
@@ -2087,6 +2104,11 @@
           try {
             attempt = await engines[engineName](url.href, video, hooks, source.qualities);
             await Promise.race([waitUntilReady(video, START_TIMEOUT_MS), fatal]);
+            // A newer episode pick took over the video while this one was loading.
+            if (run !== state.startRun) {
+              attempt.destroy();
+              return;
+            }
             state.session = attempt;
             state.started = true;
             el.status.hidden = true;
@@ -2102,6 +2124,7 @@
           } catch (error) {
             lastError = error;
             attempt?.destroy();
+            if (run !== state.startRun) return;
           }
         }
       }
