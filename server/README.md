@@ -194,7 +194,7 @@ Captcha endpoints allow 30 attempts per IP per 10 minutes.
 ## Member Pro payments (Dodo Payments)
 
 One Pay What You Want product (`DODO_PRODUCT_ID`, one-time, minimum $0.50) sells all three plans; the server sets
-the amount per plan (`lib/pro.js`: week 50¢ / 7 days, month 100¢ / 30 days, lifetime 500¢), so the buyer never types a
+the amount per plan (`lib/pro.js`: week 149¢ / 14 days, month 299¢ / 37 days, each with a week free; lifetime 999¢), so the buyer never types a
 price. Prices must match `blogsite/web/src/data/pricing.json`.
 
 1. `POST /api/pro/checkout` saves a `pro_checkouts` row under a random `ref` and creates the Dodo checkout with

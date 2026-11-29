@@ -5,9 +5,10 @@ const accounts = require("./accounts");
 
 // Prices in cents for the one Pay What You Want product. Must match the blogsite's pricing.json.
 const PLANS = {
-  week: { amount: 50, days: 7 },
-  month: { amount: 100, days: 30 },
-  lifetime: { amount: 500, days: null },
+  // Week and month each come with one week free.
+  week: { amount: 149, days: 14 },
+  month: { amount: 299, days: 37 },
+  lifetime: { amount: 999, days: null },
 };
 
 const REQUEST_TIMEOUT_MS = 15000;

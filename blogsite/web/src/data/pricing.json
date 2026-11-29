@@ -16,9 +16,9 @@
     "intro": "Get more out of every video.",
     "perks": ["No ads", "Special videos for Pro members", "Search videos with an image", "Early access to new videos", "Priority support"],
     "plans": [
-      { "id": "week", "name": "1 week", "price": "$0.50", "period": "7 days of Pro", "cta": "Get 1 week for $0.50" },
-      { "id": "month", "name": "1 month", "price": "$1.00", "period": "30 days of Pro", "cta": "Get 1 month for $1.00" },
-      { "id": "lifetime", "name": "Lifetime", "price": "$5.00", "period": "Pay once, Pro forever", "badge": "Best value", "featured": true, "cta": "Get lifetime for $5.00" }
+      { "id": "week", "name": "1 week", "price": "$1.49", "period": "14 days of Pro", "badge": "+1 week free", "cta": "Get 2 weeks for $1.49" },
+      { "id": "month", "name": "1 month", "price": "$2.99", "period": "37 days of Pro", "badge": "+1 week free", "cta": "Get 37 days for $2.99" },
+      { "id": "lifetime", "name": "Lifetime", "price": "$9.99", "period": "Pay once, Pro forever", "badge": "Best value", "featured": true, "cta": "Get lifetime for $9.99" }
     ]
   }
 }
