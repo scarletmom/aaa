@@ -6,22 +6,25 @@ import { Button } from "./controls.jsx";
 import { TextArea } from "./form.jsx";
 import { useDropTarget } from "./imageIntake.js";
 
-const EXAMPLE = "id,file_name,thumbnail,duration,views,created_at,url\nabc123,My video.mp4,https://…/thumb.jpg,04:23,1250,2026-11-28 14:30:00,https://www.terabox.com/s/1…";
 const SHOWN_SKIPS = 100;
 const UPLOAD_POLL_MS = 2000;
 
-export default function TeraboxImportDialog({ open, onOpenChange, onImported }) {
+/**
+ * Imports rows from pasted or dropped CSV through `config.endpoint`, then follows the background thumbnail
+ * uploads at `config.uploadsEndpoint`. `config` also gives the dialog's title, intro, example and row noun.
+ */
+export default function CsvImportDialog({ open, onOpenChange, onImported, config }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()} />
-        {open && <ImportContent onClose={() => onOpenChange(false)} onImported={onImported} />}
+        {open && <ImportContent config={config} onClose={() => onOpenChange(false)} onImported={onImported} />}
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function ImportContent({ onClose, onImported }) {
+function ImportContent({ config, onClose, onImported }) {
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +51,7 @@ function ImportContent({ onClose, onImported }) {
     setBusy(true);
     setError("");
     try {
-      const outcome = await api("/api/terabox-videos/import", { method: "POST", body: { csv } });
+      const outcome = await api(config.endpoint, { method: "POST", body: { csv } });
       setResult(outcome);
       if (outcome.added) onImported(outcome);
     } catch (err) {
@@ -68,29 +71,24 @@ function ImportContent({ onClose, onImported }) {
 
   return (
     <Dialog.Content
-      className={`dialog terabox-import${dragging ? " is-dragging" : ""}`}
+      className={`dialog csv-import${dragging ? " is-dragging" : ""}`}
       onEscapeKeyDown={keepOpenWhileImporting}
       onInteractOutside={keepOpenWhileImporting}
       aria-describedby={undefined}
       {...dragProps}
     >
       <div className="image-upload-head">
-        <Dialog.Title className="dialog-title">Import Terabox videos</Dialog.Title>
+        <Dialog.Title className="dialog-title">{config.title}</Dialog.Title>
         <Dialog.Close asChild>
           <Button variant="ghost" size="sm" icon={X} aria-label="Close" disabled={busy} />
         </Dialog.Close>
       </div>
 
       {result ? (
-        <ImportResult result={result} />
+        <ImportResult result={result} config={config} />
       ) : (
         <>
-          <p className="dialog-text terabox-import-text">
-            Paste CSV, or choose or drop a file. Columns: <span className="mono">id, file_name, thumbnail, duration, views, created_at, url</span>. The header row is optional.
-            Blank views count as 0 and a blank created_at is the time of the import. Thumbnails are uploaded to our image host
-            after the import and the videos switched to the new links.
-            Rows whose id or url is already saved are skipped; rows without a url stay off the site.
-          </p>
+          <p className="dialog-text">{config.intro}</p>
           <input
             ref={fileInput}
             type="file"
@@ -103,11 +101,11 @@ function ImportContent({ onClose, onImported }) {
             }}
           />
           <TextArea
-            className="mono terabox-import-csv"
+            className="mono csv-import-csv"
             value={csv}
             rows={10}
             spellCheck={false}
-            placeholder={EXAMPLE}
+            placeholder={config.example}
             aria-label="CSV"
             onChange={(e) => {
               setCsv(e.target.value);
@@ -122,7 +120,7 @@ function ImportContent({ onClose, onImported }) {
         </>
       )}
 
-      <div className="dialog-actions terabox-import-actions">
+      <div className="dialog-actions csv-import-actions">
         {result ? (
           <>
             <Button onClick={startOver}>Import more</Button>
@@ -133,7 +131,7 @@ function ImportContent({ onClose, onImported }) {
         ) : (
           <>
             <Button icon={FileUp} onClick={() => fileInput.current?.click()} disabled={busy}>
-              {fileName ? <span className="terabox-import-file">{fileName}</span> : "Choose file"}
+              {fileName ? <span className="csv-import-file">{fileName}</span> : "Choose file"}
             </Button>
             <div className="spacer" />
             <Button variant="primary" loading={busy} disabled={!csv.trim()} onClick={runImport}>
@@ -148,7 +146,7 @@ function ImportContent({ onClose, onImported }) {
 
 const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
-function useThumbnailUploads(active) {
+function useThumbnailUploads(endpoint, active) {
   const [uploads, setUploads] = useState(null);
   useEffect(() => {
     if (!active) return undefined;
@@ -156,7 +154,7 @@ function useThumbnailUploads(active) {
     let timer;
     const poll = async () => {
       try {
-        const next = await api("/api/terabox-videos/thumbnail-uploads");
+        const next = await api(endpoint);
         if (stopped) return;
         setUploads(next);
         if (!next.pending) return;
@@ -170,7 +168,7 @@ function useThumbnailUploads(active) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [active]);
+  }, [endpoint, active]);
   return uploads;
 }
 
@@ -195,19 +193,19 @@ function ThumbnailUploads({ uploads }) {
   );
 }
 
-function ImportResult({ result }) {
+function ImportResult({ result, config }) {
   const { added, skipped, raced, thumbnails } = result;
-  const uploads = useThumbnailUploads(thumbnails > 0);
+  const uploads = useThumbnailUploads(config.uploadsEndpoint, thumbnails > 0);
   return (
-    <div className="terabox-import-result">
+    <div className="csv-import-result">
       <p className="dialog-text">
-        Added {plural(added, "video")}
+        Added {plural(added, config.noun)}
         {skipped.length ? `, skipped ${plural(skipped.length, "row")}` : ""}.
-        {raced ? ` ${plural(raced, "row")} matched a video saved during the import and ${raced === 1 ? "was" : "were"} left out.` : ""}
+        {raced ? ` ${plural(raced, "row")} matched a ${config.noun} saved during the import and ${raced === 1 ? "was" : "were"} left out.` : ""}
       </p>
       {thumbnails > 0 && <ThumbnailUploads uploads={uploads} />}
       {skipped.length > 0 && (
-        <ul className="terabox-import-skips">
+        <ul className="csv-import-skips">
           {skipped.slice(0, SHOWN_SKIPS).map(({ row, reason }) => (
             <li key={row}>
               <span className="mono muted">Row {row}</span> {reason}

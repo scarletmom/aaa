@@ -123,6 +123,55 @@ async function update(postTag, { title, thumbnail, description, realUrl, realUrl
   return result.affectedRows > 0;
 }
 
+async function takenTagsAndUrls() {
+  const [rows] = await getPool().query("SELECT post_tag, real_url FROM resources");
+  return {
+    tags: new Set(rows.map((r) => r.post_tag.toLowerCase())),
+    urls: new Set(rows.map((r) => r.real_url)),
+  };
+}
+
+/** Adds the posts above everything else in the given order, leaving out any whose tag was taken meanwhile. Returns how many were added. */
+async function insertMany(items) {
+  await ensureSchema();
+  const [[{ firstOrder }]] = await getPool().query("SELECT COALESCE(MIN(sort_order), 1) - ? AS firstOrder FROM resources", [items.length]);
+  const now = new Date();
+  let added = 0;
+  for (let i = 0; i < items.length; i += 500) {
+    const values = items.slice(i, i + 500).map((p, j) => [
+      p.postTag,
+      p.title,
+      p.thumbnail,
+      p.description,
+      p.realUrl,
+      realUrlTypeOf(p.realUrlType),
+      p.runWorkflow ? 1 : 0,
+      firstOrder + i + j,
+      p.categoryId || null,
+      p.durationSeconds ?? null,
+      p.views || 0,
+      p.enabled === false ? 0 : 1,
+      p.createdAt || now,
+    ]);
+    const [result] = await getPool().query(
+      `INSERT IGNORE INTO resources (post_tag, title, thumbnail, description, real_url, real_url_type, run_workflow, sort_order, category_id,
+         duration_seconds, views, is_enabled, created_at) VALUES ?`,
+      [values]
+    );
+    added += result.affectedRows;
+  }
+  return added;
+}
+
+// Only while the post still has the imported thumbnail, so an edit made meanwhile wins. updated_at is pinned: it isn't an edit.
+async function replaceThumbnail(postTag, from, to) {
+  const [result] = await getPool().query(
+    "UPDATE resources SET thumbnail = ?, updated_at = updated_at WHERE post_tag = ? AND thumbnail = ?",
+    [to, postTag, from]
+  );
+  return result.affectedRows > 0;
+}
+
 async function setEnabled(postTag, enabled) {
   const [result] = await getPool().query("UPDATE resources SET is_enabled = ? WHERE post_tag = ?", [enabled ? 1 : 0, postTag]);
   return result.affectedRows > 0;
@@ -148,4 +197,21 @@ async function remove(postTag) {
   return result.affectedRows > 0;
 }
 
-module.exports = { list, get, exists, uniqueTag, create, update, setEnabled, move, remove, isValidTag, slugify, realUrlTypeOf };
+module.exports = {
+  list,
+  get,
+  exists,
+  uniqueTag,
+  create,
+  update,
+  takenTagsAndUrls,
+  insertMany,
+  replaceThumbnail,
+  setEnabled,
+  move,
+  remove,
+  isValidTag,
+  slugify,
+  realUrlTypeOf,
+  REAL_URL_TYPES,
+};

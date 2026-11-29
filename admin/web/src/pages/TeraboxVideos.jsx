@@ -6,7 +6,22 @@ import { formatCount, formatDate, teraboxVideoPath } from "../lib/content.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
-import TeraboxImportDialog from "../ui/TeraboxImportDialog.jsx";
+import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+
+const IMPORT = {
+  title: "Import Terabox videos",
+  endpoint: "/api/terabox-videos/import",
+  uploadsEndpoint: "/api/terabox-videos/thumbnail-uploads",
+  noun: "video",
+  example: "id,file_name,thumbnail,duration,views,created_at,url\nabc123,My video.mp4,https://…/thumb.jpg,04:23,1250,2026-11-28 14:30:00,https://www.terabox.com/s/1…",
+  intro: (
+    <>
+      Paste CSV, or choose or drop a file. Columns: <span className="mono">id, file_name, thumbnail, duration, views, created_at, url</span>. The header row is optional.
+      Blank views count as 0 and a blank created_at is the time of the import. Thumbnails are uploaded to our image host after the import and the videos switched to
+      the new links. Rows whose id or url is already saved are skipped; rows without a url stay off the site.
+    </>
+  ),
+};
 
 const PAGE_SIZE = 50;
 
@@ -246,7 +261,7 @@ export default function TeraboxVideos() {
         </>
       )}
 
-      <TeraboxImportDialog open={importOpen} onOpenChange={setImportOpen} onImported={load} />
+      <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={load} />
     </div>
   );
 }

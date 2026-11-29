@@ -660,40 +660,40 @@
   color: var(--err);
 }
 
-/* ---- terabox import dialog ---- */
+/* ---- csv import dialog ---- */
 
-.dialog.terabox-import {
+.dialog.csv-import {
   width: min(640px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.dialog.terabox-import.is-dragging {
+.dialog.csv-import.is-dragging {
   outline: 2px dashed var(--accent);
   outline-offset: -8px;
 }
 
-.terabox-import .dialog-text,
-.terabox-import .form-error,
-.terabox-import .dialog-actions {
+.csv-import .dialog-text,
+.csv-import .form-error,
+.csv-import .dialog-actions {
   margin-top: 0;
 }
 
-.terabox-import-csv {
+.csv-import-csv {
   min-height: 200px;
   font-size: 12px;
   white-space: pre;
 }
 
-.terabox-import-file {
+.csv-import-file {
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.terabox-import-skips {
+.csv-import-skips {
   max-height: 260px;
   margin-top: 12px;
   padding: 8px 12px;
@@ -704,7 +704,7 @@
   list-style: none;
 }
 
-.terabox-import-skips li + li {
+.csv-import-skips li + li {
   margin-top: 4px;
 }
 

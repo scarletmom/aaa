@@ -15,6 +15,12 @@
   gap: 16px;
 }
 
+.home-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .home-head h1 {
   font-size: 28px;
   line-height: 36px;

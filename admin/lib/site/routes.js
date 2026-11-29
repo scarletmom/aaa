@@ -9,7 +9,7 @@ const accounts = require("./accounts");
 const shorts = require("./shorts");
 const teraboxVideos = require("./teraboxVideos");
 const teraboxImport = require("./teraboxImport");
-const teraboxThumbnails = require("./teraboxThumbnails");
+const postImport = require("./postImport");
 
 const {
   HTTP_URL,
@@ -100,6 +100,13 @@ router.use(["/posts", "/categories", "/visits", "/users", "/shorts", "/terabox-v
 });
 
 router.get("/posts", handle(async (req, res) => res.json(await posts.list())));
+
+router.get("/posts/thumbnail-uploads", (req, res) => res.json(postImport.thumbnailUploads.status()));
+
+router.post(
+  "/posts/import",
+  handle(async (req, res) => res.json(await postImport.importCsv(String(req.body?.csv ?? ""))))
+);
 
 router.get(
   "/posts/:tag",
@@ -234,7 +241,7 @@ router.delete("/shorts/:id", handle(async (req, res) => res.json({ deleted: awai
 
 router.get("/terabox-videos", handle(async (req, res) => res.json(await teraboxVideos.list())));
 
-router.get("/terabox-videos/thumbnail-uploads", (req, res) => res.json(teraboxThumbnails.status()));
+router.get("/terabox-videos/thumbnail-uploads", (req, res) => res.json(teraboxImport.thumbnailUploads.status()));
 
 router.post(
   "/terabox-videos/import",

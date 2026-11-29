@@ -1,17 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ChevronDown, ChevronUp, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, PencilLine, Plus, Search, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, loadSite, postPath, publicPostUrl } from "../lib/content.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 
 const TABS = [
   { value: "all", label: "All" },
   { value: "live", label: "Live" },
   { value: "disabled", label: "Disabled" },
 ];
+const IMPORT = {
+  title: "Import posts",
+  endpoint: "/api/posts/import",
+  uploadsEndpoint: "/api/posts/thumbnail-uploads",
+  noun: "post",
+  example:
+    "title,description,real_url,thumbnail,category,duration,views,created_at,post_tag,real_url_type,run_workflow,enabled\nMy video,What it's about,https://…/video.m3u8,https://…/thumb.jpg,Movies,12:34,1250,2026-11-28 14:30:00,,player,no,yes",
+  intro: (
+    <>
+      Paste CSV, or choose or drop a file. Columns:{" "}
+      <span className="mono">title, description, real_url, thumbnail, category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled</span>.
+      Only the first three are needed and the header row is optional. Category is a name or id, a blank post_tag is built from the title, real_url_type is player
+      (default) or iframe, and enabled defaults to yes. New posts go to the top in the file's order. Thumbnails are uploaded to our image host after the import and
+      the posts switched to the new links. Rows whose post_tag or real_url is already saved are skipped.
+    </>
+  ),
+};
 const ANY_CATEGORY = "any";
 const NO_CATEGORY = "none";
 
@@ -63,6 +81,7 @@ export default function Content() {
   const [category, setCategory] = useState(ANY_CATEGORY);
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
   const [visiting, setVisiting] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const refresh = () =>
     api("/api/posts")
@@ -186,9 +205,14 @@ export default function Content() {
           <h1>Content</h1>
           <p className="home-sub">Posts on your website, in the order /r shows them</p>
         </div>
-        <Button variant="primary" icon={Plus} onClick={() => navigate("/content/new")}>
-          New post
-        </Button>
+        <div className="home-head-actions">
+          <Button icon={FileUp} onClick={() => setImportOpen(true)}>
+            Import CSV
+          </Button>
+          <Button variant="primary" icon={Plus} onClick={() => navigate("/content/new")}>
+            New post
+          </Button>
+        </div>
       </div>
 
       {posts && (
@@ -357,6 +381,8 @@ export default function Content() {
           {visible.length === 0 && <div className="wf-none">{query ? `Nothing matches “${params.get("q")}”` : "No posts match these filters"}</div>}
         </div>
       )}
+
+      <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={refresh} />
     </div>
   );
 }

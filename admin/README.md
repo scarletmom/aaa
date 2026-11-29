@@ -53,6 +53,15 @@ sections show a setup notice and Workflows keep working.
   **Visit** runs the post's Real URL through the active workflows the way link-gate's `/final` did with
   signers (`/embed/` links pass through, a `/player/?url=` link has its inner URL resolved and re-wrapped)
   and opens where a visitor would land, skipping the gate. Runs show in the workflow's History.
+  **Import CSV** adds many posts at once from pasted text or a file with `title, description, real_url, thumbnail,
+  category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled` (header row optional, any
+  column order with one; only the first three are required). Category is a name or id of an existing category, a blank
+  `post_tag` is built from the title (a random `p-…` tag when the title has no Latin letters or digits), `real_url_type`
+  is `player` (default) or `iframe`, `run_workflow` defaults to no and `enabled` to yes. `duration`, `views` and
+  `created_at` read the same formats as the Terabox import; a blank duration stays blank (it isn't probed). New posts go
+  to the top of the list in the file's order. Rows whose post_tag or real_url is already saved, or appears earlier in
+  the file, are skipped and listed by row number. Thumbnails are then re-hosted through `reel-thumbnail` exactly as for
+  Terabox videos below (`GET /api/posts/thumbnail-uploads` for progress).
 - **Categories**: name, picture and the posts in each. Picking a post that is already in another
   category moves it.
 - **Users**: members of the news and videos sites from the videos server's `accounts` table, with their
