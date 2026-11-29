@@ -1,15 +1,4 @@
 {
-  "news": {
-    "kicker": "Subscribe",
-    "title": "Read without ads",
-    "intro": "Support the blog and get every note, without the clutter.",
-    "perks": ["No ads", "Access all notes"],
-    "plans": [
-      { "id": "monthly", "name": "Monthly", "price": "$3", "period": "per month", "cta": "Subscribe monthly" },
-      { "id": "yearly", "name": "Yearly", "price": "$30", "period": "per year", "badge": "2 months free", "featured": true, "cta": "Subscribe yearly" }
-    ],
-    "comingSoon": "Subscriptions open soon. Nothing has been charged."
-  },
   "videos": {
     "kicker": "Member Pro",
     "title": "Upgrade to Pro",
