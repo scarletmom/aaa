@@ -142,7 +142,7 @@ function channelsOf(all) {
 
 /**
  * One page of the catalogue, filtered by search words and a channel (by name) or category (by slug); `channels` always
- * lists every channel.
+ * lists every channel. A category's videos come most viewed first.
  */
 function pageOf(all, { page, pageSize, q, channel, category } = {}) {
   const size = Math.min(Math.max(Math.floor(Number(pageSize)) || PAGE_SIZE, 1), MAX_PAGE_SIZE);
@@ -155,6 +155,7 @@ function pageOf(all, { page, pageSize, q, channel, category } = {}) {
       (!categorySlug || video.category?.slug === categorySlug) &&
       (!needle || matchesQuery(video, needle))
   );
+  if (categorySlug) matching.sort((a, b) => b.views - a.views);
   const pages = Math.max(Math.ceil(matching.length / size), 1);
   const current = Math.min(Math.max(Math.floor(Number(page)) || 1, 1), pages);
   return {
