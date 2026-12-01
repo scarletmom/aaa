@@ -3,13 +3,49 @@ const { config } = require("./config");
 const { getPool } = require("./db");
 const accounts = require("./accounts");
 
-// Prices in cents for the one Pay What You Want product. Must match the blogsite's pricing.json.
+// Prices in cents for the one Pay What You Want product. The blogsite reads them from GET /api/pro/plans.
 const PLANS = {
-  // Week and month each come with one week free.
-  week: { amount: 149, days: 14 },
-  month: { amount: 299, days: 37 },
-  lifetime: { amount: 999, days: null },
+  month: { name: "1 month", amount: 159, days: 30 },
+  quarter: { name: "3 months", amount: 299, days: 90 },
+  lifetime: { name: "Lifetime", amount: 999, days: null, badge: "Best value", featured: true },
 };
+
+// No longer sold, but a checkout started before the change can still be paid and must not fall through to lifetime.
+const RETIRED_PLAN_DAYS = { week: 14 };
+
+function planDays(planId) {
+  if (Object.hasOwn(PLANS, planId)) return PLANS[planId].days;
+  if (Object.hasOwn(RETIRED_PLAN_DAYS, planId)) return RETIRED_PLAN_DAYS[planId];
+  throw new Error(`unknown plan ${planId}`);
+}
+
+const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+
+// Longer timed plans show how much they save against buying the shortest one again and again.
+function savingsBadge(plan) {
+  const timed = Object.values(PLANS).filter((other) => other.days);
+  const shortest = timed.reduce((a, b) => (b.days < a.days ? b : a));
+  if (!plan.days || plan === shortest) return null;
+  const percent = Math.floor((1 - plan.amount / ((shortest.amount * plan.days) / shortest.days)) * 100);
+  return percent >= 5 ? `Save ${percent}%` : null;
+}
+
+/** The plans as the blogsite shows them, in display order. */
+function listPlans() {
+  return Object.entries(PLANS).map(([id, plan]) => {
+    const price = dollars(plan.amount);
+    const badge = plan.badge || savingsBadge(plan);
+    return {
+      id,
+      name: plan.name,
+      price,
+      period: plan.days ? `${plan.days} days of Pro` : "Pay once, Pro forever",
+      cta: `Get ${plan.name.toLowerCase()} for ${price}`,
+      ...(badge && { badge }),
+      ...(plan.featured && { featured: true }),
+    };
+  });
+}
 
 const REQUEST_TIMEOUT_MS = 15000;
 const WEBHOOK_TOLERANCE_SECONDS = 5 * 60;
@@ -157,7 +193,7 @@ async function settle(ref) {
       await connection.rollback();
       return locked[0].status;
     }
-    await accounts.grantPro(connection, locked[0].account_key, PLANS[locked[0].plan]?.days ?? null);
+    await accounts.grantPro(connection, locked[0].account_key, planDays(locked[0].plan));
     await connection.execute("UPDATE pro_checkouts SET status = 'paid', payment_id = ?, paid_at = NOW(3) WHERE ref = ?", [
       payment.payment_id,
       ref,
@@ -190,4 +226,4 @@ async function handleWebhook(event) {
   if (typeof ref === "string" && ref) await settle(ref);
 }
 
-module.exports = { PLANS, ProError, enabled, start, createCheckout, confirm, verifyWebhook, handleWebhook };
+module.exports = { PLANS, listPlans, ProError, enabled, start, createCheckout, confirm, verifyWebhook, handleWebhook };

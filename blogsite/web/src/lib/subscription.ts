@@ -1,4 +1,6 @@
-export interface PricingPlan {
+/** A Member Pro plan as GET /api/pro/plans returns it. */
+export interface ProPlan {
+  id: string;
   name: string;
   price: string;
   period: string;
@@ -8,11 +10,10 @@ export interface PricingPlan {
   featured?: boolean;
 }
 
-/** A pricing.json section: the Member Pro plans. */
+/** pricing.json's copy around the Member Pro plans; the plans and prices come from the server. */
 export interface Pricing {
   kicker: string;
   title: string;
   intro: string;
   perks: string[];
-  plans: (PricingPlan & { id: string })[];
 }

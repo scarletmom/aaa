@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useHoldAds } from '@/lib/ads';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { startProCheckout } from '@/lib/pro';
+import { defaultPlanId, startProCheckout, useProPlans } from '@/lib/pro';
 import { getSession } from '@/lib/session';
 import { CheckIcon } from '../ui/Icons';
 import Modal from '../ui/Modal';
-import ProPlanPicker, { defaultProPlan, proPricing } from './ProPlanPicker';
+import ProPlanPicker, { proPricing } from './ProPlanPicker';
 
 
 interface UpgradeDialogProps {
@@ -22,10 +22,12 @@ interface UpgradeDialogProps {
 
 /** Member Pro plans for the videos page; the button opens Dodo's checkout for the chosen plan. */
 export default function UpgradeDialog({ open, onClose, extending = false, checkoutPlan = '' }: UpgradeDialogProps) {
-  const [planId, setPlanId] = useState(defaultProPlan);
+  const { plans, error: plansError, retry } = useProPlans();
+  const [pickedId, setPlanId] = useState('');
+  const planId = pickedId || defaultPlanId(plans);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const plan = proPricing.plans.find((item) => item.id === planId);
+  const plan = plans?.find((item) => item.id === planId);
   useHoldAds(open);
 
   const close = () => {
@@ -36,7 +38,7 @@ export default function UpgradeDialog({ open, onClose, extending = false, checko
 
   const checkout = async (id = planId) => {
     const token = getSession()?.token;
-    if (!proPricing.plans.some((item) => item.id === id) || !token) return;
+    if (!plans?.some((item) => item.id === id) || !token) return;
     setBusy(true);
     setError('');
     try {
@@ -49,9 +51,9 @@ export default function UpgradeDialog({ open, onClose, extending = false, checko
 
   const startedFor = useRef('');
   useEffect(() => {
-    if (!open || !checkoutPlan || startedFor.current === checkoutPlan) return;
+    if (!open || !checkoutPlan || !plans || startedFor.current === checkoutPlan) return;
     startedFor.current = checkoutPlan;
-    if (!proPricing.plans.some((item) => item.id === checkoutPlan)) return;
+    if (!plans.some((item) => item.id === checkoutPlan)) return;
     setPlanId(checkoutPlan);
     checkout(checkoutPlan);
   });
@@ -79,6 +81,9 @@ export default function UpgradeDialog({ open, onClose, extending = false, checko
 
       <div className="mt-6">
         <ProPlanPicker
+          plans={plans}
+          error={plansError}
+          onRetry={retry}
           name="pro-plan"
           value={planId}
           onChange={(id) => {

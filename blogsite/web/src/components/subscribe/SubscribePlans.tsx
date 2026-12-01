@@ -5,12 +5,12 @@ import { leaveSite } from '@/lib/ads';
 import { ApiError } from '@/lib/api';
 import { requestUpgradeLink } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import { rememberProPlan, startProCheckout } from '@/lib/pro';
+import { rememberProPlan, startProCheckout, useProPlans } from '@/lib/pro';
 import { proPlan } from '@/lib/roles';
 import { getSession, useSession } from '@/lib/session';
 import AuthDialog from '../auth/AuthDialog';
 import { CheckIcon } from '../ui/Icons';
-import { proPricing } from '../videos/ProPlanPicker';
+import { PlansFallback, proPricing } from '../videos/ProPlanPicker';
 
 const solidButton =
   'inline-flex h-11 w-full items-center justify-center rounded-full bg-amber-400 px-5 text-[14.5px] font-semibold text-black transition-colors hover:bg-amber-300 disabled:opacity-50';
@@ -23,6 +23,7 @@ const outlineButton =
  */
 export default function SubscribePlans({ siteName }: { siteName: string }) {
   const session = useSession();
+  const { plans, error: plansError, retry } = useProPlans();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [signIn, setSignIn] = useState(false);
@@ -73,8 +74,13 @@ export default function SubscribePlans({ siteName }: { siteName: string }) {
         ))}
       </ul>
 
-      <ol className="mt-10 grid gap-4 md:grid-cols-3">
-        {proPricing.plans.map((plan) => {
+      {!plans && (
+        <div className="mx-auto mt-10 max-w-[520px]">
+          <PlansFallback error={plansError} onRetry={retry} />
+        </div>
+      )}
+      <ol className="mt-10 grid gap-4 empty:hidden md:grid-cols-3">
+        {plans?.map((plan) => {
           const featured = Boolean(plan.featured);
           return (
             <li

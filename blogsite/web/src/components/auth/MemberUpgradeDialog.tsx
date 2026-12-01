@@ -5,21 +5,23 @@ import { leaveSite, useHoldAds } from '@/lib/ads';
 import { ApiError } from '@/lib/api';
 import { requestUpgradeLink, type UpgradePlan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import { rememberProPlan } from '@/lib/pro';
+import { defaultPlanId, rememberProPlan, useProPlans } from '@/lib/pro';
 import { getSession } from '@/lib/session';
 import { CheckIcon } from '../ui/Icons';
 import Modal from '../ui/Modal';
-import ProPlanPicker, { defaultProPlan, proPricing } from '../videos/ProPlanPicker';
+import ProPlanPicker, { proPricing } from '../videos/ProPlanPicker';
 
 /**
  * A Member picks a Pro plan, or tries Member Lite for free. Either way they pass the videos site's captcha and come
  * back upgraded; for Pro, checkout then opens for the plan picked here.
  */
 export default function MemberUpgradeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [planId, setPlanId] = useState(defaultProPlan);
+  const { plans, error: plansError, retry } = useProPlans();
+  const [pickedId, setPlanId] = useState('');
+  const planId = pickedId || defaultPlanId(plans);
   const [busy, setBusy] = useState<UpgradePlan | null>(null);
   const [error, setError] = useState('');
-  const plan = proPricing.plans.find((item) => item.id === planId);
+  const plan = plans?.find((item) => item.id === planId);
   useHoldAds(open);
 
   const close = () => {
@@ -64,6 +66,9 @@ export default function MemberUpgradeDialog({ open, onClose }: { open: boolean; 
 
       <div className="mt-6">
         <ProPlanPicker
+          plans={plans}
+          error={plansError}
+          onRetry={retry}
           name="member-pro-plan"
           value={planId}
           onChange={(id) => {

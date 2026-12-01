@@ -209,7 +209,8 @@ browser's network info, device, OS, browser, language and screen. linkproxy show
 | POST | `/api/account/history/remove` | the same, `{ kind, key }` | `204` |
 | POST | `/api/account/history/clear` | the same | `204`; the whole history is deleted |
 | POST | `/api/videos/:tag/unlock` | `{ captcha }` | `{ next }`: the news page to open |
-| POST | `/api/pro/checkout` | `Bearer <account token>`, `{ plan: "week" \| "month" \| "lifetime" }` | `{ url }`: Dodo's checkout page for that plan (503 `payments_off` without `DODO_API_KEY`) |
+| GET  | `/api/pro/plans` | none | `{ plans: [{ id, name, price, period, cta, badge?, featured? }] }`: the Member Pro plans in display order, from `lib/pro.js` (cached 5 minutes) |
+| POST | `/api/pro/checkout` | `Bearer <account token>`, `{ plan: "month" \| "quarter" \| "lifetime" }` | `{ url }`: Dodo's checkout page for that plan (503 `payments_off` without `DODO_API_KEY`) |
 | POST | `/api/pro/webhook` | Dodo's signed webhook (`webhook-id`, `webhook-timestamp`, `webhook-signature`) | 204; on `payment.succeeded` grants the plan once |
 | GET  | `/api/gate` | `Bearer <gate JWT>` | `{ url }`: the news player link |
 | GET  | `/api/play?token=` | play token | player JSON |
@@ -222,8 +223,8 @@ Captcha endpoints allow 30 attempts per IP per 10 minutes.
 ## Member Pro payments (Dodo Payments)
 
 One Pay What You Want product (`DODO_PRODUCT_ID`, one-time, minimum $0.50) sells all three plans; the server sets
-the amount per plan (`lib/pro.js`: week 149¢ / 14 days, month 299¢ / 37 days, each with a week free; lifetime 999¢), so the buyer never types a
-price. Prices must match `blogsite/web/src/data/pricing.json`.
+the amount per plan (`lib/pro.js`: month 159¢ / 30 days, quarter 299¢ / 90 days, lifetime 999¢), so the buyer never types a
+price. The blogsite shows the same plans from `GET /api/pro/plans`, so a price changes in `lib/pro.js` only.
 
 1. `POST /api/pro/checkout` saves a `pro_checkouts` row under a random `ref` and creates the Dodo checkout with
    `metadata: { ref, plan }`. Dodo never sees the account number. Dodo returns the buyer to `<NEWS_SITE_URL>/videos/?pro=<ref>`.

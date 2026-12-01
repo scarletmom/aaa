@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { type AdBlockResult, detectAdBlock } from '@/lib/adBlock';
+import { useProPlans } from '@/lib/pro';
+import type { ProPlan } from '@/lib/subscription';
 import { WarningIcon } from '../ui/Icons';
 import Modal from '../ui/Modal';
-import { proPricing } from './ProPlanPicker';
 
 const amount = (price: string) => Number(price.replace(/[^0-9.]/g, '')) || Infinity;
-const cheapest = proPricing.plans.reduce<string>(
-  (best, plan) => (amount(plan.price) < amount(best) ? plan.price : best),
-  proPricing.plans[0]?.price ?? '',
-);
+const cheapestPrice = (plans: ProPlan[]) =>
+  plans.reduce<string>((best, plan) => (amount(plan.price) < amount(best) ? plan.price : best), plans[0]?.price ?? '');
 
 export type AdBlockCheck = { status: 'off' | 'checking' | 'clear' } | { status: 'blocked'; brave: boolean };
 
@@ -33,6 +32,8 @@ export function useAdBlockCheck(enabled: boolean): AdBlockCheck {
 /** Blocks the videos until ads are allowed or the viewer goes Pro; the Pro plans open on top of it. */
 export default function AdBlockDialog({ check, onUpgrade }: { check: AdBlockCheck; onUpgrade: () => void }) {
   const brave = check.status === 'blocked' && check.brave;
+  const { plans } = useProPlans();
+  const cheapest = plans ? cheapestPrice(plans) : '';
 
   return (
     <Modal open={check.status === 'blocked'} onClose={() => {}} dismissible={false} labelledBy="adblock-title">
@@ -52,7 +53,7 @@ export default function AdBlockDialog({ check, onUpgrade }: { check: AdBlockChec
           onClick={onUpgrade}
           className="h-[52px] w-full rounded-full bg-amber-400 text-[16px] font-semibold text-black transition-colors hover:bg-amber-300"
         >
-          Go ad-free from {cheapest}
+          {cheapest ? `Go ad-free from ${cheapest}` : 'Go ad-free'}
         </button>
         <button
           type="button"

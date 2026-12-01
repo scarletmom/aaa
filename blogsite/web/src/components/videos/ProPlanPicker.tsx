@@ -2,24 +2,49 @@
 
 import pricingJson from '@/data/pricing.json';
 import { cn } from '@/lib/cn';
-import type { Pricing } from '@/lib/subscription';
+import type { Pricing, ProPlan } from '@/lib/subscription';
 
 export const proPricing: Pricing = pricingJson.videos;
-export const defaultProPlan = (proPricing.plans.find((plan) => plan.featured) ?? proPricing.plans[0])?.id ?? '';
+
+/** While the plans load, or the message and a retry button if they couldn't. */
+export function PlansFallback({ error, onRetry, rows = 3, className }: { error: string; onRetry: () => void; rows?: number; className?: string }) {
+  if (error) {
+    return (
+      <div role="alert" className="grid justify-items-center gap-2 rounded-2xl border border-line px-4 py-5 text-center text-[14px] text-fg-2">
+        {error}
+        <button type="button" onClick={onRetry} className="font-semibold text-fg underline underline-offset-2">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div aria-busy="true" aria-label="Loading plans" className={cn('grid gap-2.5', className)}>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="h-[68px] animate-pulse rounded-2xl bg-surface-2" />
+      ))}
+    </div>
+  );
+}
 
 interface ProPlanPickerProps {
+  /** null while loading. */
+  plans: ProPlan[] | null;
+  error: string;
+  onRetry: () => void;
   value: string;
   onChange: (planId: string) => void;
   /** Radio group name; each dialog needs its own. */
   name: string;
 }
 
-/** The Member Pro plans from pricing.json as one radio group. */
-export default function ProPlanPicker({ value, onChange, name }: ProPlanPickerProps) {
+/** The Member Pro plans as one radio group. */
+export default function ProPlanPicker({ plans, error, onRetry, value, onChange, name }: ProPlanPickerProps) {
+  if (!plans) return <PlansFallback error={error} onRetry={onRetry} />;
   return (
     <fieldset className="grid gap-2.5">
       <legend className="sr-only">Choose a plan</legend>
-      {proPricing.plans.map((item) => (
+      {plans.map((item) => (
         <label
           key={item.id}
           className={cn(

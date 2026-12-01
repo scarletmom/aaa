@@ -3,11 +3,6 @@
     "kicker": "Member Pro",
     "title": "Upgrade to Pro",
     "intro": "Get more out of every video.",
-    "perks": ["No ads", "Special videos for Pro members", "Search videos with an image", "Early access to new videos", "Priority support"],
-    "plans": [
-      { "id": "week", "name": "1 week", "price": "$1.49", "period": "14 days of Pro", "badge": "+1 week free", "cta": "Get 2 weeks for $1.49" },
-      { "id": "month", "name": "1 month", "price": "$2.99", "period": "37 days of Pro", "badge": "+1 week free", "cta": "Get 37 days for $2.99" },
-      { "id": "lifetime", "name": "Lifetime", "price": "$9.99", "period": "Pay once, Pro forever", "badge": "Best value", "featured": true, "cta": "Get lifetime for $9.99" }
-    ]
+    "perks": ["No ads", "Special videos for Pro members", "Search videos with an image", "Early access to new videos", "Priority support"]
   }
 }

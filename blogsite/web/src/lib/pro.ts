@@ -1,5 +1,53 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
 import { leaveSite } from './ads';
-import { apiRequest } from './api';
+import { ApiError, apiRequest } from './api';
+import type { ProPlan } from './subscription';
+
+let loadedPlans: ProPlan[] | null = null;
+let plansRequest: Promise<ProPlan[]> | null = null;
+
+/** The Member Pro plans from the server, fetched once per page load (a failed fetch is tried again next time). */
+export function loadProPlans(): Promise<ProPlan[]> {
+  plansRequest ??= apiRequest<{ plans: ProPlan[] }>('/api/pro/plans').then(
+    ({ plans }) => (loadedPlans = plans),
+    (failure) => {
+      plansRequest = null;
+      throw failure;
+    },
+  );
+  return plansRequest;
+}
+
+/** `plans` is null while loading; `retry` fetches again after an error. */
+export function useProPlans() {
+  const [plans, setPlans] = useState(loadedPlans);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (plans) return;
+    let live = true;
+    loadProPlans().then(
+      (loaded) => live && setPlans(loaded),
+      (failure) => live && setError(failure instanceof ApiError ? failure.message : 'The plans couldn’t be loaded.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [plans, attempt]);
+
+  const retry = useCallback(() => {
+    setError('');
+    setAttempt((count) => count + 1);
+  }, []);
+
+  return { plans, error, retry };
+}
+
+/** The highlighted plan, or the first. */
+export const defaultPlanId = (plans: ProPlan[] | null) => (plans?.find((plan) => plan.featured) ?? plans?.[0])?.id ?? '';
 
 /** Opens Dodo's checkout for a Member Pro plan (an id from pricing.json); it brings the buyer back to /videos/?pro=pending. */
 export async function startProCheckout(plan: string, token: string): Promise<void> {
