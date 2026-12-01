@@ -142,6 +142,20 @@ Workflow lists are cached for 30 seconds, so edits in linkproxy reach this serve
 A workflow's own **Cache** setting is honoured and resets whenever the workflow is saved. Runs made
 here don't appear in linkproxy's History.
 
+## Home feed
+
+`GET /api/videos?page=` with no `q`, `channel` or `category` is the home feed, ranked per viewer by `lib/feed.js`:
+
+- **Score**: total views, views per day since the post was added (trending) and how new it is, weighted about equally.
+- **Personal**: the viewer's last 30 days of watch pages in `visits` (`/r/<tag>` by `?vid=`, the videos site's visitor id;
+  `/videos/?v=<tag>` by the signed-in member) boost the categories they watch and sink videos they've already opened.
+- **Variety**: videos are picked one at a time, holding back a category that was just shown, so a bulk import of one
+  category is spread through the feed instead of filling the top.
+- A small shuffle, seeded by viewer and day, keeps the feed from looking the same every visit. Each viewer's order is
+  kept for 10 minutes so paging doesn't repeat or skip videos.
+
+Search results and category pages keep their own order. `sort_order` (the admin's Move up/down) no longer affects the home feed.
+
 ## Visit tracking
 
 Both sites send `POST /api/visit` on every page load. The server stores a row in `visits` (created on

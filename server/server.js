@@ -2,6 +2,7 @@ const express = require("express");
 const { config, assertReady } = require("./lib/config");
 const db = require("./lib/db");
 const videos = require("./lib/videos");
+const feed = require("./lib/feed");
 const shorts = require("./lib/shorts");
 const teraboxVideos = require("./lib/teraboxVideos");
 const tokens = require("./lib/tokens");
@@ -401,7 +402,10 @@ app.get(
     const all = await videos.listEnabled();
     // Without ?page= the whole catalogue comes back, as the videos site expects.
     if (req.query.page === undefined) return res.json({ videos: all.map(videos.publicVideo) });
-    const result = videos.pageOf(all, req.query);
+    const { q, channel, category, vid } = req.query;
+    const isHomeFeed = !String(q ?? "").trim() && !channel && !category;
+    const list = isHomeFeed ? await feed.rankFor(all, { visitorId: String(vid ?? ""), accountId: req.member?.publicId }) : all;
+    const result = videos.pageOf(list, req.query);
     res.json({ ...result, videos: result.videos.map(videos.publicVideo) });
   })
 );

@@ -573,6 +573,19 @@
 
   // ---------- Catalogue (home and the watch page's More videos) ----------
 
+  function visitorId() {
+    try {
+      let id = localStorage.getItem('vid') || '';
+      if (!id) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('vid', id);
+      }
+      return id;
+    } catch {
+      return '';
+    }
+  }
+
   // Must match the grids' column breakpoints in style.css.
   const FULL_WIDTH_COLUMNS = [['(min-width: 80rem)', 4], ['(min-width: 67.5rem)', 3], ['(min-width: 40rem)', 2]];
   const BESIDE_SIDEBAR_COLUMNS = [['(min-width: 80rem)', 3], ['(min-width: 40rem)', 2]];
@@ -732,6 +745,8 @@
       const query = new URLSearchParams({ page: String(state.page) });
       if (state.q) query.set('q', state.q);
       if (state.category) query.set('category', state.category);
+      // Lets the server tailor the home feed to what this browser has watched.
+      if (home && visitorId()) query.set('vid', visitorId());
       if (state.data) setBusy(true);
       else root.innerHTML = loadingHtml;
       shortsLoad ||= ctx.api('/api/shorts', { withPass: true }).then((r) => r.shorts || [], () => []);
@@ -1054,21 +1069,11 @@
   const withoutSecrets = (url) => String(url || '').replace(/[?&](?:token|endpoint|url|startapp)=[^]*$/, '');
 
   function trackVisit(apiUrl) {
-    let visitorId = '';
-    try {
-      visitorId = localStorage.getItem('vid') || '';
-      if (!visitorId) {
-        visitorId = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
-        localStorage.setItem('vid', visitorId);
-      }
-    } catch {
-      visitorId = '';
-    }
     const connection = navigator.connection || {};
     const body = {
       path: withoutSecrets(location.pathname + location.search),
       referrer: withoutSecrets(document.referrer),
-      visitorId,
+      visitorId: visitorId(),
       language: navigator.language,
       screen: `${screen.width}x${screen.height}`,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
