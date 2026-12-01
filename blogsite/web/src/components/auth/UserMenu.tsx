@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
-import { formatStaticDate, initials, noteUrl, videosUrl } from '@/lib/format';
+import { formatStaticDate, historyTabUrl, initials, noteUrl, videosUrl } from '@/lib/format';
 import { canWatchVideos, proPlan, ROLE_LABELS } from '@/lib/roles';
 import { logOut } from '@/lib/auth';
 import type { Session } from '@/lib/session';
@@ -123,6 +123,7 @@ export default function UserMenu({
         {canWatchVideos(role) && (
           <>
             <Link href={videosUrl} onClick={() => setOpen(false)} className={itemClass}>Videos</Link>
+            <Link href={historyTabUrl} onClick={() => setOpen(false)} className={itemClass}>History</Link>
             <Link href={noteUrl} onClick={() => setOpen(false)} className={itemClass}>Notes</Link>
           </>
         )}

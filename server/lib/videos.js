@@ -107,16 +107,6 @@ async function get(tag) {
   return (await listEnabled()).find((video) => video.tag === tag) || null;
 }
 
-// Same category first, then the rest of the catalogue in its usual order.
-function related(video, all, limit = 12) {
-  const rest = all.filter((item) => item.tag !== video.tag);
-  const slug = video.category?.slug;
-  const same = slug ? rest.filter((item) => item.category?.slug === slug) : [];
-  const others = rest.filter((item) => !same.includes(item));
-  const top = same.slice(0, limit);
-  return { same: top, others: others.slice(0, limit - top.length) };
-}
-
 const PAGE_SIZE = 40;
 const MAX_PAGE_SIZE = 100;
 
@@ -142,14 +132,15 @@ function channelsOf(all) {
 
 /**
  * One page of the catalogue, filtered by search words and a channel (by name) or category (by slug); `channels` always
- * lists every channel. A category's videos come most viewed first.
+ * lists every channel in `all`. `ordered` is the list to page through (the home feed passes its ranking). A category's
+ * videos come most viewed first.
  */
-function pageOf(all, { page, pageSize, q, channel, category } = {}) {
+function pageOf(all, { page, pageSize, q, channel, category } = {}, ordered = all) {
   const size = Math.min(Math.max(Math.floor(Number(pageSize)) || PAGE_SIZE, 1), MAX_PAGE_SIZE);
   const needle = String(q ?? "").trim().toLowerCase();
   const channelName = String(channel ?? "");
   const categorySlug = String(category ?? "");
-  const matching = all.filter(
+  const matching = ordered.filter(
     (video) =>
       (!channelName || video.category?.name === channelName) &&
       (!categorySlug || video.category?.slug === categorySlug) &&
@@ -173,4 +164,4 @@ async function addView(tag) {
   await getPool().query("UPDATE resources SET views = views + 1, updated_at = updated_at WHERE post_tag = ?", [tag]);
 }
 
-module.exports = { listEnabled, get, pageOf, related, addView, publicVideo, isValidTag };
+module.exports = { listEnabled, get, pageOf, addView, publicVideo, isValidTag };

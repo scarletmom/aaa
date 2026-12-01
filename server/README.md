@@ -142,17 +142,28 @@ Workflow lists are cached for 30 seconds, so edits in linkproxy reach this serve
 A workflow's own **Cache** setting is honoured and resets whenever the workflow is saved. Runs made
 here don't appear in linkproxy's History.
 
-## Home feed
+## Home feed, Up next and watch history
 
-`GET /api/videos?page=` with no `q`, `channel` or `category` is the home feed, ranked per viewer by `lib/feed.js`:
+**Watch history.** Each time a Member Lite or Pro account opens a video (`GET /api/videos/:tag`) or a saved Terabox
+video (`POST /api/terabox/videos/:key/view`), `watch_history` keeps it under the account's `public_id`, with how many
+times and when last. The blogsite's account menu → History lists it (`GET /api/account/history`), and a member can
+remove one video or clear it all. It is made on start.
+
+**Home feed.** `GET /api/videos?page=` with no `q`, `channel` or `category`, ranked per viewer by `lib/feed.js`:
 
 - **Score**: total views, views per day since the post was added (trending) and how new it is, weighted about equally.
-- **Personal**: the viewer's last 30 days of watch pages in `visits` (`/r/<tag>` by `?vid=`, the videos site's visitor id;
-  `/videos/?v=<tag>` by the signed-in member) boost the categories they watch and sink videos they've already opened.
+- **Personal**: what the viewer watched (the account's `watch_history`, plus the last 30 days of watch pages in
+  `visits`: `/r/<tag>` by `?vid=`, the videos site's visitor id, and `/videos/?v=<tag>` by the member) boosts the
+  categories they watch most lately. Watched videos are left out, unless fewer than 40 unwatched ones are left.
 - **Variety**: a category never shows twice in a row or more than 2 times in any 10 cards, so a bulk import of one
   category is spread through the feed instead of filling the top. The rule gives way only when other categories run out.
 - A small shuffle, seeded by viewer and day, keeps the feed from looking the same every visit. Each viewer's order is
-  kept for 10 minutes so paging doesn't repeat or skip videos.
+  kept for 10 minutes so paging doesn't repeat or skip videos; watching a video drops the account's kept order at once.
+
+**Up next** (`related` from `GET /api/videos/:tag`, and the news player's list): 12 videos scored on similarity (same
+category, shared title words), the feed's score, the viewer's favourite categories and some chance. Between 35% and 70%
+come from the video's own category, picked afresh on each open; at most 3 from any other category, never more than 2
+from the same category in a row, and watched videos only last.
 
 Search results and category pages keep their own order. `sort_order` (the admin's Move up/down) no longer affects the home feed.
 
@@ -192,8 +203,11 @@ browser's network info, device, OS, browser, language and screen. linkproxy show
 | GET  | `/api/videos?page=N` | the same; optional `q` (search words), `channel` (category name), `category` (category slug; its videos come most viewed first), `pageSize` (default 40, max 100) | `{ videos, page, pages, pageSize, total, channels: [{ name, slug, avatar, count }] }`: one page of the matching posts; `channels` lists every category with its post count, its avatar falling back to its newest thumbnail |
 | GET  | `/api/shorts` | `Bearer <pass>` or a Member Lite/Pro account token | `{ shorts: [{ id, title, videoUrl, type, thumbnail, durationSeconds, createdAt, category }] }`: enabled shorts, newest first (`type` is `hls`, `dash` or `native`) |
 | GET  | `/api/terabox/videos?page=N&sort=S` | a Member Lite/Pro account token | `{ videos: [{ key, title, teraboxUrl, thumbnail, duration, views, createdAt }], page, pages, pageSize, total, sort }`: 40 per page (optional `q`, `pageSize`), only videos with a Terabox URL. `sort` is `trending` (most views in the last 7 days, then most views overall), `popular` (most views overall) or `recent` (newest first, the default) |
-| POST | `/api/terabox/videos/:key/view` | a Member Lite/Pro account token | `204`: adds a view once a saved video opens in the player (to its total and to today's count in `terabox_video_views`, which Trending sums); `404` for an unknown or unfinished video |
-| GET  | `/api/videos/:tag` | `Bearer <pass>` or a Member Lite/Pro account token | `{ video, same, others }`, and counts a view; an account token also gets `play`, a signed `/api/play` endpoint for the player |
+| POST | `/api/terabox/videos/:key/view` | a Member Lite/Pro account token | `204`: adds a view once a saved video opens in the player (to its total and to today's count in `terabox_video_views`, which Trending sums) and puts it in the account's watch history; `404` for an unknown or unfinished video |
+| GET  | `/api/videos/:tag` | `Bearer <pass>` or a Member Lite/Pro account token; optional `vid` (videos site visitor id) | `{ video, related }` (`same` repeats `related` and `others` is empty, for older site builds), and counts a view; an account token also gets `play`, a signed `/api/play` endpoint for the player, and the video goes into its watch history |
+| GET  | `/api/account/history?page=N` | a Member Lite/Pro account token | `{ items: [{ kind, key, count, watchedAt, video \| terabox }], page, pages, total }`: 30 per page, newest first; `kind` is `video` (with `video` as in `/api/videos`) or `terabox` (with `terabox` as in `/api/terabox/videos`); removed videos are left out |
+| POST | `/api/account/history/remove` | the same, `{ kind, key }` | `204` |
+| POST | `/api/account/history/clear` | the same | `204`; the whole history is deleted |
 | POST | `/api/videos/:tag/unlock` | `{ captcha }` | `{ next }`: the news page to open |
 | POST | `/api/pro/checkout` | `Bearer <account token>`, `{ plan: "week" \| "month" \| "lifetime" }` | `{ url }`: Dodo's checkout page for that plan (503 `payments_off` without `DODO_API_KEY`) |
 | POST | `/api/pro/webhook` | Dodo's signed webhook (`webhook-id`, `webhook-timestamp`, `webhook-signature`) | 204; on `payment.succeeded` grants the plan once |

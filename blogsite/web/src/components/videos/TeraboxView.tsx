@@ -16,6 +16,9 @@ interface TeraboxViewProps {
   initialLink?: string;
   /** Called once `initialLink` has been taken. */
   onInitialLink?: () => void;
+  /** A saved video to play as soon as the view opens, as if it had been tapped (from the History page). */
+  initialSaved?: TeraboxListing | null;
+  onInitialSaved?: () => void;
   /** Resolves the link to something playable; a rejection's message is shown under the box. */
   onWatch: (link: TeraboxLink) => Promise<TeraboxVideo>;
   /** A saved video has opened in the player. */
@@ -202,7 +205,7 @@ function TeraboxPlayer({ video, opening, onRetry, linkForm }: TeraboxPlayerProps
 
 const failureOf = (err: unknown) => (err instanceof Error ? err.message : 'This video can’t be played right now.');
 
-export default function TeraboxView({ initialLink = '', onInitialLink, onWatch, onViewed, listing, listingProblem, sort, onSort, onPage, listingBusy }: TeraboxViewProps) {
+export default function TeraboxView({ initialLink = '', onInitialLink, initialSaved = null, onInitialSaved, onWatch, onViewed, listing, listingProblem, sort, onSort, onPage, listingBusy }: TeraboxViewProps) {
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [link, setLink] = useState('');
@@ -267,6 +270,14 @@ export default function TeraboxView({ initialLink = '', onInitialLink, onWatch, 
     setLink(initialLink);
     submit(initialLink);
     onInitialLink?.();
+  });
+
+  const takenSavedRef = useRef('');
+  useEffect(() => {
+    if (!initialSaved || takenSavedRef.current === initialSaved.key) return;
+    takenSavedRef.current = initialSaved.key;
+    playSaved(initialSaved);
+    onInitialSaved?.();
   });
 
   const onSubmit = (event: FormEvent) => {

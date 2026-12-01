@@ -138,21 +138,57 @@ export interface VideoDetail {
   video: CatalogVideo;
   /** A signed endpoint the player fetches for the stream; it expires after a few hours. */
   play: string;
-  /** The server's picks to watch next: the same channel first, then others. */
+  /** The server's picks to watch next: close matches mixed with videos from other channels. */
   related: CatalogVideo[];
 }
 
 /** One video and its play endpoint. Each call counts a view. */
 export async function fetchVideo(id: string, token: string): Promise<VideoDetail> {
-  const detail = await apiRequest<{ video: ApiVideo; play?: string; same?: ApiVideo[]; others?: ApiVideo[] }>(
+  const detail = await apiRequest<{ video: ApiVideo; play?: string; related?: ApiVideo[]; same?: ApiVideo[]; others?: ApiVideo[] }>(
     `/api/videos/${encodeURIComponent(id)}`,
     { token },
   );
   return {
     video: toCatalogVideo(detail.video),
     play: detail.play ?? '',
-    related: [...(detail.same ?? []), ...(detail.others ?? [])].map(toCatalogVideo),
+    related: (detail.related ?? [...(detail.same ?? []), ...(detail.others ?? [])]).map(toCatalogVideo),
   };
+}
+
+export type HistoryKind = 'video' | 'terabox';
+
+/** One video in the account's watch history; it carries `video` or `terabox` according to its kind. */
+export interface HistoryItem {
+  kind: HistoryKind;
+  key: string;
+  /** The last time it was opened. */
+  watchedAt: string;
+  count: number;
+  video?: CatalogVideo;
+  terabox?: TeraboxListing;
+}
+
+export interface HistoryPage {
+  items: HistoryItem[];
+  page: number;
+  pages: number;
+  total: number;
+}
+
+export async function fetchHistory(page: number, token: string): Promise<HistoryPage> {
+  const data = await apiRequest<Omit<HistoryPage, 'items'> & { items: (Omit<HistoryItem, 'video'> & { video?: ApiVideo })[] }>(
+    `/api/account/history?page=${page}`,
+    { token },
+  );
+  return { ...data, items: data.items.map((item) => ({ ...item, video: item.video && toCatalogVideo(item.video) })) };
+}
+
+export async function removeFromHistory(kind: HistoryKind, key: string, token: string): Promise<void> {
+  await apiRequest('/api/account/history/remove', { method: 'POST', body: { kind, key }, token });
+}
+
+export async function clearHistory(token: string): Promise<void> {
+  await apiRequest('/api/account/history/clear', { method: 'POST', token });
 }
 
 interface ApiShort {

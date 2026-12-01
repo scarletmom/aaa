@@ -3,6 +3,7 @@ const { config, assertReady } = require("./lib/config");
 const db = require("./lib/db");
 const videos = require("./lib/videos");
 const feed = require("./lib/feed");
+const history = require("./lib/history");
 const shorts = require("./lib/shorts");
 const teraboxVideos = require("./lib/teraboxVideos");
 const tokens = require("./lib/tokens");
@@ -83,6 +84,7 @@ const captchaLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
 const gateLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60 });
 const visitLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120 });
 const teraboxLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
+const historyLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 200 });
 
 const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 
@@ -143,6 +145,17 @@ async function requireViewer(req, res, next) {
   req.member = account;
   next();
 }
+
+// Saved in the background: a failure here shouldn't stop the video from playing.
+function rememberWatch(member, kind, key) {
+  history
+    .record(member.publicId, kind, key)
+    .then(() => feed.forget(member.publicId))
+    .catch((err) => console.error(`watch history failed: ${err.message}`));
+}
+
+const memberOnly = (req, res, next) =>
+  req.member ? next() : res.status(403).json({ error: "Sign in with a Member Lite or Pro account to see your history.", code: "plan_required" });
 
 async function loadVideo(req, res, next) {
   const video = await videos.get(req.params.tag);
@@ -327,6 +340,55 @@ app.post(
   })
 );
 
+const HISTORY_PAGE_SIZE = 30;
+
+// The member's watch history, newest first, with videos removed since left out.
+app.get(
+  "/api/account/history",
+  historyLimit,
+  wrap(requireViewer),
+  memberOnly,
+  wrap(async (req, res) => {
+    const watches = await history.recent(req.member.publicId);
+    const byTag = new Map((await videos.listEnabled()).map((video) => [video.tag, video]));
+    const saved = await teraboxVideos.byKeys(watches.filter((w) => w.kind === "terabox").map((w) => w.key));
+    const items = watches.flatMap(({ kind, key, count, watchedAt }) => {
+      if (kind === "video" && byTag.has(key)) return [{ kind, key, count, watchedAt, video: videos.publicVideo(byTag.get(key)) }];
+      if (kind === "terabox" && saved.has(key)) return [{ kind, key, count, watchedAt, terabox: saved.get(key) }];
+      return [];
+    });
+    const pages = Math.max(Math.ceil(items.length / HISTORY_PAGE_SIZE), 1);
+    const page = Math.min(Math.max(Math.floor(Number(req.query.page)) || 1, 1), pages);
+    res.json({ items: items.slice((page - 1) * HISTORY_PAGE_SIZE, page * HISTORY_PAGE_SIZE), page, pages, total: items.length });
+  })
+);
+
+app.post(
+  "/api/account/history/remove",
+  historyLimit,
+  wrap(requireViewer),
+  memberOnly,
+  wrap(async (req, res) => {
+    const { kind, key } = req.body ?? {};
+    if (!history.isValid(kind, key)) return res.status(400).json({ error: "That isn't in your history." });
+    await history.remove(req.member.publicId, kind, key);
+    feed.forget(req.member.publicId);
+    res.sendStatus(204);
+  })
+);
+
+app.post(
+  "/api/account/history/clear",
+  historyLimit,
+  wrap(requireViewer),
+  memberOnly,
+  wrap(async (req, res) => {
+    await history.clear(req.member.publicId);
+    feed.forget(req.member.publicId);
+    res.sendStatus(204);
+  })
+);
+
 // Revoking access needs the account number as well as a token, so a stolen token can't lock the owner out.
 function requireAccountNumber(req, res, next) {
   if (!accounts.matchesNumber(req.account, req.body?.accountNumber)) {
@@ -405,7 +467,7 @@ app.get(
     const { q, channel, category, vid } = req.query;
     const isHomeFeed = !String(q ?? "").trim() && !channel && !category;
     const list = isHomeFeed ? await feed.rankFor(all, { visitorId: String(vid ?? ""), accountId: req.member?.publicId }) : all;
-    const result = videos.pageOf(list, req.query);
+    const result = videos.pageOf(all, req.query, list);
     res.json({ ...result, videos: result.videos.map(videos.publicVideo) });
   })
 );
@@ -435,6 +497,7 @@ app.post(
   wrap(async (req, res) => {
     if (!req.member) return res.status(403).json({ error: "Sign in with a Member Lite or Pro account to watch Terabox videos.", code: "plan_required" });
     if (!(await teraboxVideos.addView(req.params.key))) return res.status(404).json({ error: "Video not found" });
+    rememberWatch(req.member, "terabox", req.params.key);
     res.status(204).end();
   })
 );
@@ -445,11 +508,15 @@ app.get(
   wrap(loadVideo),
   wrap(async (req, res) => {
     videos.addView(req.video.tag).catch((err) => console.error(`view count failed: ${err.message}`));
-    const { same, others } = videos.related(req.video, await videos.listEnabled());
+    if (req.member) rememberWatch(req.member, "video", req.video.tag);
+    const viewer = { visitorId: String(req.query.vid ?? ""), accountId: req.member?.publicId };
+    const related = (await feed.upNextFor(req.video, await videos.listEnabled(), viewer)).map(videos.publicVideo);
     res.json({
       video: videos.publicVideo(req.video),
-      same: same.map(videos.publicVideo),
-      others: others.map(videos.publicVideo),
+      related,
+      // Site builds from before `related` read these two and put them one after the other.
+      same: related,
+      others: [],
       // Members skip the gate pages: the player can fetch this endpoint straight away.
       ...(req.member ? { play: playEndpoint(req.video.tag) } : {}),
     });
@@ -549,7 +616,7 @@ app.get(
       : { url: media.source, ...(media.qualities?.length ? { qualities: media.qualities } : {}) };
     const playback = media.embed ? { embed: media.embed } : blocked ? {} : { source };
 
-    const { same, others } = videos.related(video, await videos.listEnabled());
+    const related = await feed.upNextFor(video, await videos.listEnabled());
     res.json({
       title: video.title,
       description: video.description,
@@ -559,7 +626,7 @@ app.get(
       ...playback,
       ...(external ? { external } : {}),
       ...(media.episodes?.length ? { episodes: media.episodes } : {}),
-      related: [...same, ...others].map((item) => ({
+      related: related.map((item) => ({
         title: item.title,
         href: watchUrl(item.tag),
         poster: item.thumbnail,
@@ -632,6 +699,7 @@ async function start() {
   await db.ping();
   await visits.start();
   await accounts.start();
+  await history.start();
   await pro.start();
   await sessions.start();
   geoip.start();

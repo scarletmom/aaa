@@ -123,4 +123,16 @@ async function addView(key) {
   return true;
 }
 
-module.exports = { pageOf, addView };
+/** The public videos among `keys`, as a Map by key; unknown or unfinished ones are left out. */
+async function byKeys(keys) {
+  const wanted = [...new Set(keys)].filter((key) => KEY_PATTERN.test(String(key)));
+  if (!wanted.length) return new Map();
+  await ensureTable();
+  const [rows] = await getPool().query(
+    `SELECT video_key, title, terabox_url, thumbnail, duration, views, created_at FROM terabox_videos WHERE video_key IN (?) AND ${IS_PUBLIC}`,
+    [wanted]
+  );
+  return new Map(rows.map((row) => [row.video_key, toVideo(row)]));
+}
+
+module.exports = { pageOf, addView, byKeys };

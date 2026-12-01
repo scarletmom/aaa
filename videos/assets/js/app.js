@@ -851,11 +851,11 @@
       </div>`;
   }
 
-  function renderWatch(ctx, main, { video, same = [], others = [] }) {
+  function renderWatch(ctx, main, { video, related, same = [], others = [] }) {
     const category = video.category;
     document.title = `${video.title} · ${ctx.site.name}`;
     const canWatch = Boolean(blogsiteHref(ctx.site.blogsiteUrl, ''));
-    const upNext = [...same, ...others].slice(0, UP_NEXT_LIMIT);
+    const upNext = (related || [...same, ...others]).slice(0, UP_NEXT_LIMIT);
 
     const article = `
       <article class="watch__main">
@@ -920,7 +920,9 @@
     const load = async () => {
       main.innerHTML = loadingHtml;
       try {
-        renderWatch(ctx, main, await ctx.api(`/api/videos/${encodeURIComponent(tag)}`, { withPass: true }));
+        const vid = visitorId();
+        const query = vid ? `?vid=${encodeURIComponent(vid)}` : '';
+        renderWatch(ctx, main, await ctx.api(`/api/videos/${encodeURIComponent(tag)}${query}`, { withPass: true }));
         showTelegramPrompt(ctx.site);
       } catch (err) {
         if (err.status === 404) {

@@ -13,14 +13,20 @@ import { canWatchVideos, proPlan } from '@/lib/roles';
 import { getSession, useHydrated, useSession } from '@/lib/session';
 import {
   type CatalogVideo,
+  clearHistory,
   type Episode,
+  fetchHistory,
   fetchShorts,
   fetchTeraboxPage,
   fetchVideo,
   fetchVideoPage,
   fetchVideos,
+  type HistoryKind,
+  type HistoryPage,
   openTerabox,
   recordTeraboxView,
+  removeFromHistory,
+  type TeraboxListing,
   type TeraboxPage,
   type TeraboxSort,
   type VideoPage,
@@ -32,6 +38,7 @@ import AdBlockDialog, { useAdBlockCheck } from './AdBlockDialog';
 import Catalog from './Catalog';
 import CategoryView from './CategoryView';
 import ChannelsView from './ChannelsView';
+import HistoryView from './HistoryView';
 import ImageResults from './ImageResults';
 import ShortsFeed from './ShortsFeed';
 import TeraboxView from './TeraboxView';
@@ -59,6 +66,15 @@ const loadTeraboxPage = (request: string, token: string) => {
   return fetchTeraboxPage(page, sort, token);
 };
 const loadDetail = (id: string, token: string) => fetchVideo(id, token);
+const loadHistory = (request: string, token: string) => fetchHistory((JSON.parse(request) as { page: number }).page, token);
+
+// Module-level so they outlive the remount Next.js does when the address changes.
+// Videos opened in this visit, kept off the home feed even while an older copy of its page is still shown.
+const openedThisVisit = new Set<string>();
+// A Terabox video picked on the History page, for the Terabox tab to play when it opens with ?saved=<key>.
+let savedToPlay: TeraboxListing | null = null;
+
+const currentToken = () => getSession()?.token ?? '';
 
 const watchTerabox = (link: TeraboxLink) => openTerabox(link.url, getSession()?.token ?? '');
 const countTeraboxView = (key: string) => {
@@ -94,9 +110,12 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const activeId = searchParams.get('v');
   const onTerabox = !activeId && searchParams.get('tab') === 'terabox';
   const onChannels = !activeId && searchParams.get('tab') === 'channels';
+  const onHistory = !activeId && searchParams.get('tab') === 'history';
+  const savedKey = onTerabox ? searchParams.get('saved') : null;
+  const initialSaved = savedKey && savedToPlay?.key === savedKey ? savedToPlay : null;
   // Sent by the blog's Terabox Player page; it plays once and then leaves the address.
   const teraboxLink = onTerabox ? searchParams.get('link') ?? '' : '';
-  const categorySlug = !activeId && !onTerabox && !onChannels ? searchParams.get('category') ?? '' : '';
+  const categorySlug = !activeId && !onTerabox && !onChannels && !onHistory ? searchParams.get('category') ?? '' : '';
   const shortId = activeId ? null : searchParams.get('short');
   // In the address, so the channels page can link to a filtered home page and Back undoes a filter.
   const channel = searchParams.get('channel') ?? '';
@@ -159,12 +178,24 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const teraboxLoad = useAccountLoad('terabox', accountId, teraboxRequest, loadTeraboxPage, { keepMs: CATALOG_KEEP_MS });
   const [shownTerabox, setShownTerabox] = useState<TeraboxPage | null>(null);
   if (teraboxLoad.status === 'ready' && teraboxLoad.data !== shownTerabox) setShownTerabox(teraboxLoad.data);
+  const [historyTurn, setHistoryTurn] = useState({ page: 1, version: 0 });
+  const historyLoad = useAccountLoad('history', accountId, onHistory ? JSON.stringify(historyTurn) : null, loadHistory);
+  const [shownHistory, setShownHistory] = useState<HistoryPage | null>(null);
+  if (historyLoad.status === 'ready' && historyLoad.data !== shownHistory) setShownHistory(historyLoad.data);
+  // Fetched afresh on every visit: videos watched since the last one belong at the top.
+  useEffect(() => {
+    if (onHistory) setHistoryTurn((turn) => ({ page: 1, version: turn.version + 1 }));
+  }, [onHistory]);
   // Not kept: each open counts a view and needs a fresh play endpoint.
   const detail = useAccountLoad('detail', accountId, activeId, loadDetail);
 
   const [reported, setReported] = useState<{ id: string; episodes: Episode[]; playing: number } | null>(null);
 
   const loaded = activeId && detail.status === 'ready' ? detail.data.video : null;
+  const loadedId = loaded?.id;
+  useEffect(() => {
+    if (loadedId) openedThisVisit.add(loadedId);
+  }, [loadedId]);
   const ownEpisodes = loaded && reported?.id === loaded.id ? reported : null;
   const active = loaded && ownEpisodes ? { ...loaded, episodes: ownEpisodes.episodes } : loaded;
   const episode = active ? episodeIndex(active, requestedEpisode, ownEpisodes?.playing ?? -1) : -1;
@@ -185,7 +216,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
 
   const search = (value: string) => {
     setQuery(value);
-    if ((active || onTerabox || onChannels || shortId || categorySlug) && value) router.push(channel ? channelUrl(channel) : videosUrl);
+    if ((active || onTerabox || onChannels || onHistory || shortId || categorySlug) && value) router.push(channel ? channelUrl(channel) : videosUrl);
   };
 
   const openSearch = () => {
@@ -206,14 +237,33 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const searchByImage = (file: File) => {
     setQuery('');
     imageSearch.start(file);
-    if (active || onTerabox || onChannels || shortId || categorySlug) router.push(videosUrl);
+    if (active || onTerabox || onChannels || onHistory || shortId || categorySlug) router.push(videosUrl);
   };
 
   const chooseChannel = (name: string) => router.push(name ? channelUrl(name) : videosUrl);
 
+  const playFromHistory = (video: TeraboxListing) => {
+    savedToPlay = video;
+    router.push(`${teraboxTabUrl}&saved=${encodeURIComponent(video.key)}`);
+  };
+
+  const removeWatched = async (kind: HistoryKind, key: string) => {
+    await removeFromHistory(kind, key, currentToken());
+    if (kind === 'video') openedThisVisit.delete(key);
+  };
+
+  const clearWatched = async () => {
+    await clearHistory(currentToken());
+    openedThisVisit.clear();
+    setHistoryTurn((turn) => ({ page: 1, version: turn.version + 1 }));
+  };
+
+  // The server already leaves watched videos out of the home feed; this covers a page fetched before they were watched.
+  const unwatched = (page: VideoPage) => ({ ...page, videos: page.videos.filter((video) => !openedThisVisit.has(video.id)) });
+
   const catalogPage = (sidebar: boolean) => shownPage && (
     <Catalog
-      page={shownPage}
+      page={searchWords || channel ? shownPage : unwatched(shownPage)}
       shorts={searchWords || channel ? NO_VIDEOS : shorts}
       channel={channel}
       onChannel={chooseChannel}
@@ -252,11 +302,27 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
         comments={comments[active.id] ?? NO_COMMENTS}
         onEpisodes={(episodes, playing) => setReported({ id: active.id, episodes, playing })}
       />;
+  } else if (onHistory) {
+    content = shownHistory && historyLoad.status !== 'error'
+      ? <HistoryView
+          page={shownHistory}
+          onPage={(page) => setHistoryTurn((turn) => ({ ...turn, page }))}
+          busy={historyLoad.status === 'loading'}
+          onRemove={removeWatched}
+          onClear={clearWatched}
+          onPlayTerabox={playFromHistory}
+        />
+      : loadStatus(historyLoad);
   } else if (onTerabox) {
     content = (
       <TeraboxView
         initialLink={teraboxLink}
         onInitialLink={() => router.replace(teraboxTabUrl, { scroll: false })}
+        initialSaved={initialSaved}
+        onInitialSaved={() => {
+          savedToPlay = null;
+          router.replace(teraboxTabUrl, { scroll: false });
+        }}
         onWatch={watchTerabox}
         onViewed={countTeraboxView}
         listing={shownTerabox}
@@ -288,7 +354,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = catalogPage(true);
   }
 
-  const activeTab: VideoTab = searching ? 'search' : onTerabox ? 'terabox' : activeId || shortId ? null : 'home';
+  const activeTab: VideoTab = searching ? 'search' : onTerabox ? 'terabox' : activeId || shortId || onHistory ? null : 'home';
 
   return (
     <>
