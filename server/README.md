@@ -149,8 +149,8 @@ here don't appear in linkproxy's History.
 - **Score**: total views, views per day since the post was added (trending) and how new it is, weighted about equally.
 - **Personal**: the viewer's last 30 days of watch pages in `visits` (`/r/<tag>` by `?vid=`, the videos site's visitor id;
   `/videos/?v=<tag>` by the signed-in member) boost the categories they watch and sink videos they've already opened.
-- **Variety**: videos are picked one at a time, holding back a category that was just shown, so a bulk import of one
-  category is spread through the feed instead of filling the top.
+- **Variety**: a category never shows twice in a row or more than 2 times in any 10 cards, so a bulk import of one
+  category is spread through the feed instead of filling the top. The rule gives way only when other categories run out.
 - A small shuffle, seeded by viewer and day, keeps the feed from looking the same every visit. Each viewer's order is
   kept for 10 minutes so paging doesn't repeat or skip videos.
 

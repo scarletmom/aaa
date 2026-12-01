@@ -11,10 +11,10 @@ const FRESHNESS_DAYS = 10;
 const WATCHED_FACTOR = 0.15;
 const AFFINITY_BOOST = 0.8;
 const JITTER = 0.3;
-// How hard a category is held back once it has just been shown, so one bulk import can't fill the feed.
-const DIVERSITY_WINDOW = 8;
-const REPEAT_DECAY = 0.55;
-const BACK_TO_BACK_FACTOR = 0.35;
+// Hard cap so one bulk import can't fill the feed: at most this many of a category in any run of this many cards.
+const DIVERSITY_WINDOW = 10;
+const MAX_PER_WINDOW = 2;
+const REPEAT_DECAY = 0.5;
 
 const VISITOR_PATTERN = /^[a-z0-9]{8,32}$/i;
 
@@ -93,7 +93,11 @@ function score(all, { history, seed, now }) {
   });
 }
 
-/** Greedy re-rank: each pick is the best video once its category is discounted for how often it was just shown. */
+/**
+ * Greedy re-rank. A category can't show twice in a row or more than MAX_PER_WINDOW times in DIVERSITY_WINDOW cards;
+ * among the rest, each pick is the best video once its category is discounted for how often it was just shown.
+ * The rules give way only when no other category has videos left.
+ */
 function diversify(scored) {
   const groups = new Map();
   for (const item of scored) {
@@ -108,14 +112,15 @@ function diversify(scored) {
   const recentCount = new Map();
   while (ordered.length < scored.length) {
     let best = null;
-    let bestValue = -Infinity;
+    let bestRank = null;
     for (const queue of queues) {
       if (queue.next >= queue.items.length) continue;
       // Uncategorised videos have nothing in common, so they aren't held back as a group.
       const repeats = queue.key ? recentCount.get(queue.key) || 0 : 0;
-      let value = queue.items[queue.next].value * REPEAT_DECAY ** repeats;
-      if (queue.key && queue.key === recent[recent.length - 1]) value *= BACK_TO_BACK_FACTOR;
-      if (value > bestValue) [best, bestValue] = [queue, value];
+      const last = Boolean(queue.key) && queue.key === recent[recent.length - 1];
+      const blocked = last || repeats >= MAX_PER_WINDOW;
+      const rank = { blocked, last, repeats, value: queue.items[queue.next].value * REPEAT_DECAY ** repeats };
+      if (!bestRank || isBetter(rank, bestRank)) [best, bestRank] = [queue, rank];
     }
     ordered.push(best.items[best.next++].video);
     recent.push(best.key);
@@ -126,6 +131,14 @@ function diversify(scored) {
     }
   }
   return ordered;
+}
+
+// Allowed beats blocked; between blocked ones, avoid a repeat in a row first, then the category shown most lately.
+function isBetter(a, b) {
+  if (a.blocked !== b.blocked) return !a.blocked;
+  if (a.blocked && a.last !== b.last) return !a.last;
+  if (a.blocked && a.repeats !== b.repeats) return a.repeats < b.repeats;
+  return a.value > b.value;
 }
 
 const feeds = new Map();
