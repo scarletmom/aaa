@@ -2,5 +2,16 @@
   "code": "4821",
   "name": "Deepika Padukone",
   "question": "YE KAUN HAI?",
-  "shots": [12.8, 30.8, 40.4, 3.2, 25.0, 19.5, 57.5, 47.2, 54.0]
+  "shots": [
+    12.8,
+    30.8,
+    40.4,
+    3.2,
+    25.0,
+    19.5,
+    57.5,
+    47.2,
+    54.0
+  ],
+  "output": "deepika-reel"
 }

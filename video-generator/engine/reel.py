@@ -15,9 +15,15 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import timeline as T
 from timeline import W, H, FPS
 
-FG_W, FG_H = 1100, 1076
-CARD_W, CARD_H = 940, 918
-CARD_CY = 900
+CARD_MAX = 940
+CARD_TOP = 441
+if T.CARD_ASPECT >= 1:
+    CARD_W, CARD_H = CARD_MAX, round(CARD_MAX / T.CARD_ASPECT)
+else:
+    CARD_W, CARD_H = round(CARD_MAX * T.CARD_ASPECT), CARD_MAX
+CARD_CY = CARD_TOP + CARD_H / 2
+# source frames carry 17% headroom for the push-in and cut punches
+FG_W, FG_H = round(CARD_W * 1.17 / 2) * 2, round(CARD_H * 1.17 / 2) * 2
 CARD_R = 44
 
 WHITE = (255, 255, 255)
@@ -332,7 +338,8 @@ def play_sprite():
 
 @lru_cache(None)
 def stamp_sprite():
-    txt = make_text("MISS MAT KARNA!", font(AVENIR_COND, 104, HEAVY), fill=WHITE)
+    size = fit_size(T.STAMP_TEXT, AVENIR_COND, 104, HEAVY, 0, 800)
+    txt = make_text(T.STAMP_TEXT, font(AVENIR_COND, size, HEAVY), fill=WHITE)
     w, h = txt.width + 90, txt.height + 56
     pad = 40
     out = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
@@ -455,21 +462,84 @@ def card_state(t):
     alpha = out_cubic(prog(t, 0.05, 0.22))
     cy = CARD_CY
     s *= 1 + 0.055 * decay(t, T.T_NAME, 10)
-    p = in_out(prog(t, T.T_CODE - 0.15, 0.6))
-    s *= lerp(1, 0.6, p)
+    p = in_out(prog(t, T.T_SHRINK - 0.15, 0.6))
+    s *= lerp(1, max(0.55, min(0.7, 600 / CARD_H)), p)
     cy = lerp(cy, 712, p)
     rot += 3.0 * math.sin((t - T.T_STAMP) * 38) * decay(t, T.T_STAMP, 9)
     return s, 540.0, cy, rot, alpha
 
 
+SPECTRUM_BARS = 26
+
+
+@lru_cache(None)
+def voice_levels():
+    """Per-frame loudness of SPECTRUM_BARS log-spaced voice bands, 0..1, with a fast attack and slow release."""
+    sr = 22050
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", T.VOICE, "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    v = np.frombuffer(raw, np.float32)
+    n, win = int(T.DURATION * FPS) + 1, 2048
+    edges = np.geomspace(90, 5000, SPECTRUM_BARS + 1)
+    freqs = np.fft.rfftfreq(win, 1 / sr)
+    bands = [(freqs >= lo) & (freqs < hi) for lo, hi in zip(edges[:-1], edges[1:])]
+    db = np.full((n, SPECTRUM_BARS), -120.0)
+    for i in range(n):
+        c = int(i / FPS * sr)
+        chunk = v[max(0, c - win // 2):c + win // 2]
+        if len(chunk) < win:
+            chunk = np.pad(chunk, (0, win - len(chunk)))
+        mag = np.abs(np.fft.rfft(chunk * np.hanning(win)))
+        db[i] = [20 * np.log10(mag[m].mean() + 1e-9) for m in bands]
+    peak = np.percentile(db, 97, axis=0)
+    raw_lv = np.clip((db - (peak - 40)) / 40, 0, 1) ** 1.4
+    out = np.zeros_like(raw_lv)
+    for i in range(n):
+        prev = out[i - 1] if i else 0
+        out[i] = np.maximum(raw_lv[i], prev * 0.78)
+    return out
+
+
+def segment_is_spectrum(t):
+    for a, b, path, *_ in T.EDIT:
+        if a <= t < b:
+            return os.path.basename(path) == T.SPECTRUM_CARD
+    return os.path.basename(T.EDIT[-1][2]) == T.SPECTRUM_CARD
+
+
+def draw_spectrum(img, t):
+    w, h = img.size
+    lv = voice_levels()[min(len(voice_levels()) - 1, int(round(t * FPS)))]
+    lv = lv * (0.85 + 0.15 * beat_env(t))
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    span = w * 0.8
+    step = span / SPECTRUM_BARS
+    bw = step * 0.56
+    for k, level in enumerate(lv):
+        x = (w - span) / 2 + k * step + (step - bw) / 2
+        half = h * (0.018 + 0.34 * level)
+        q = k / (SPECTRUM_BARS - 1)
+        col = tuple(int(lerp(c0, c1, q)) for c0, c1 in zip(PINK, ORANGE))
+        d.rounded_rectangle([x, h / 2 - half, x + bw, h / 2 + half], radius=bw / 2, fill=col + (255,))
+    glow = layer.filter(ImageFilter.GaussianBlur(max(4, w // 40)))
+    base = img.convert("RGBA")
+    base.alpha_composite(glow)
+    base.alpha_composite(glow)
+    base.alpha_composite(layer)
+    return base.convert("RGB")
+
+
 def card_content(fg, t, size):
     a, b = segment_at(t)
-    z = 1.0 + 0.07 * prog(t, a, b - a)
+    z = 1.0 + 0.05 * prog(t, a, b - a)
     if a > 0:
-        z += 0.16 * decay(t, a, 9)
+        z += 0.12 * decay(t, a, 9)
     bw, bh = FG_W / z, FG_H / z
     x0, y0 = (FG_W - bw) / 2, (FG_H - bh) / 2
     img = Image.fromarray(fg).resize(size, Image.BICUBIC, box=(x0, y0, x0 + bw, y0 + bh))
+    if segment_is_spectrum(t):
+        return draw_spectrum(img, t)
 
     if T.T_MYSTERY - 0.14 <= t < T.T_MYSTERY + 0.14:  # whip pan with motion blur
         arr = np.asarray(img).astype(np.float32)
@@ -482,7 +552,7 @@ def card_content(fg, t, size):
             acc += np.roll(arr, shift + int(streak * (i / (taps - 1) - 0.5)), axis=1)
         img = Image.fromarray((acc / taps).astype(np.uint8))
 
-    if T.T_MYSTERY <= t < T.T_JIHAAN:
+    if T.MYSTERY and T.T_MYSTERY <= t < T.T_JIHAAN:
         k = out_cubic(prog(t, T.T_MYSTERY, 0.7))
         small = img.resize((size[0] // 4, size[1] // 4), Image.BILINEAR)
         small = small.filter(ImageFilter.GaussianBlur(1 + 5 * k))
@@ -578,7 +648,7 @@ def draw_typed(canvas, t, frame):
 
 
 def draw_question(canvas, t, cs):
-    if not (4.0 <= t < T.T_JIHAAN + 0.3):
+    if not T.MYSTERY or not (4.0 <= t < T.T_JIHAAN + 0.3):
         return
     s, cx, cy = cs
     spr = question_sprite()
@@ -674,7 +744,7 @@ def draw_sparks(canvas, t):
 
 
 def draw_viral_sticker(canvas, t, cs):
-    if not (T.T_CUTS[0] <= t < T.T_CTA):
+    if not T.T_CUTS or not (T.T_CUTS[0] <= t < T.T_CTA):
         return
     s, cx, cy = cs
     p = prog(t, T.T_CUTS[0] + 0.05, 0.4)
@@ -684,25 +754,42 @@ def draw_viral_sticker(canvas, t, cs):
           rot=7, alpha=clamp(p * 3))
 
 
-def draw_link_headline(canvas, t):
-    if t < T.T_CTA - 0.05:
+def headline_phases():
+    if T.MODE == "code":
+        return [(T.T_CTA, "LINK IN", "BIO", "arrow")]
+    ending = ("COMMENT", T.KEYWORD, "bubble") if T.SETTINGS.get("repeat_cta", True) else (None, None, None)
+    return [(T.T_CTA, "COMMENT", T.KEYWORD, "bubble"), (T.T_FOLLOW, "FOLLOW", "KARO", "arrow"),
+            (T.T_END, *ending)]
+
+
+def draw_headline(canvas, t):
+    if not T.SETTINGS.get("headlines", True):
         return
-    p = prog(t, T.T_CTA, 0.45)
-    spr = link_headline()
-    place(canvas, spr, 540, 300 + 70 * (1 - out_cubic(p)), scale=0.9 + 0.1 * out_back(p), alpha=clamp(p * 2.5))
-    ap = prog(t, T.T_CTA + 0.2, 0.4)
-    bounce = abs(math.sin(math.pi * (t - T.DROP) / T.BEAT))
-    place(canvas, arrow_sprite(), 540, 150 - 26 * bounce, scale=out_back(ap), alpha=clamp(ap * 3))
+    phases = headline_phases()
+    for k, (t0, white, gold, icon) in enumerate(phases):
+        t1 = phases[k + 1][0] if k + 1 < len(phases) else 1e9
+        if white is None or t < t0 - 0.05 or t >= t1 + 0.25:
+            continue
+        p = prog(t, t0, 0.45)
+        gone = prog(t, t1, 0.22)
+        spr = headline(white, gold)
+        place(canvas, spr, 540, 300 + 70 * (1 - out_cubic(p)) - 60 * gone, scale=0.9 + 0.1 * out_back(p),
+              alpha=clamp(p * 2.5) * (1 - gone))
+        ap = prog(t, t0 + 0.2, 0.4)
+        bounce = abs(math.sin(math.pi * (t - T.DROP) / T.BEAT))
+        place(canvas, arrow_sprite() if icon == "arrow" else bubble_sprite(), 540, 150 - 26 * bounce - 60 * gone,
+              scale=out_back(ap), alpha=clamp(ap * 3) * (1 - gone))
 
 
 @lru_cache(None)
-def link_headline():
-    f = font(AVENIR_COND, 158, HEAVY)
-    a = make_text("LINK IN", f, fill=WHITE, glow=((0, 0, 0), 14, 0.7), crop=False)
-    b = make_text("BIO", f, fill=GOLD_GRAD, glow=(GOLD, 20, 0.9), crop=False)
-    gap = 34
+def headline(white, gold):
+    size = fit_size(f"{white} {gold}", AVENIR_COND, 158, HEAVY, 0, 960)
+    f = font(AVENIR_COND, size, HEAVY)
+    a = make_text(white, f, fill=WHITE, glow=((0, 0, 0), 14, 0.7), crop=False)
+    b = make_text(gold, f, fill=GOLD_GRAD, glow=(GOLD, 20, 0.9), crop=False)
+    gap = int(size * 0.22)
     ox = a.origin[0]
-    wa = f.getlength("LINK IN")
+    wa = f.getlength(white)
     base = max(a.origin[1], b.origin[1])
     bx = int(ox + wa + gap - b.origin[0])
     out = Image.new("RGBA", (bx + b.width, base + max(a.height - a.origin[1], b.height - b.origin[1])),
@@ -712,8 +799,224 @@ def link_headline():
     return out.crop(out.getbbox())
 
 
+@lru_cache(None)
+def bubble_sprite():
+    pad = 40
+    w, h = 130, 112
+    m = Image.new("L", (w + 2 * pad, h + 2 * pad), 0)
+    d = ImageDraw.Draw(m)
+    d.rounded_rectangle([pad, pad, pad + w, pad + 84], 30, fill=255)
+    d.polygon([(pad + 28, pad + 74), (pad + 64, pad + 74), (pad + 22, pad + h)], fill=255)
+    out = Image.new("RGBA", m.size, (0, 0, 0, 0))
+    out.alpha_composite(solid(m.size, GOLD, m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * 0.9))))
+    out.alpha_composite(solid(m.size, WHITE, m))
+    dots = ImageDraw.Draw(out)
+    for k in range(3):
+        cx = pad + 38 + k * 27
+        dots.ellipse([cx - 9, pad + 33, cx + 9, pad + 51], fill=PINK + (255,))
+    return out
+
+
+# ---------- comment ending ----------
+
+BOX_W, BOX_H, BOX_Y = 880, 132, 1150
+POST_X = 540 + BOX_W / 2 - 84
+TEXT_X = 540 - BOX_W / 2 + 140
+PLANE_FLIGHT = 0.6
+
+
+@lru_cache(None)
+def comment_box_sprite(lit):
+    pad = 40
+    out = Image.new("RGBA", (BOX_W + 2 * pad, BOX_H + 2 * pad), (0, 0, 0, 0))
+    col = WHITE if lit else GOLD
+    glow_m = Image.new("L", out.size, 0)
+    ImageDraw.Draw(glow_m).rounded_rectangle([pad, pad, pad + BOX_W, pad + BOX_H], BOX_H // 2, outline=255, width=8)
+    out.alpha_composite(solid(out.size, col, glow_m.filter(ImageFilter.GaussianBlur(16)).point(
+        lambda v: int(v * (1.0 if lit else 0.5)))))
+    body = gradient((BOX_W, BOX_H), [(0, (48, 32, 60)), (1, (20, 12, 28))]).convert("RGBA")
+    body.putalpha(rounded_mask(BOX_W, BOX_H, BOX_H // 2).point(lambda v: int(v * 0.94)))
+    out.alpha_composite(body, dest=(pad, pad))
+    d = ImageDraw.Draw(out)
+    d.rounded_rectangle([pad, pad, pad + BOX_W, pad + BOX_H], BOX_H // 2, outline=col + (255,), width=3)
+    ax, ay = pad + 70, pad + BOX_H // 2
+    ring_img = gradient((92, 92), [(0, (255, 70, 130)), (1, (255, 170, 60))]).convert("RGBA")
+    ring_m = Image.new("L", (92, 92), 0)
+    ImageDraw.Draw(ring_m).ellipse([0, 0, 91, 91], fill=255)
+    ring_img.putalpha(ring_m)
+    out.alpha_composite(ring_img, dest=(ax - 46, ay - 46))
+    d.ellipse([ax - 39, ay - 39, ax + 39, ay + 39], fill=(34, 24, 44, 255))
+    d.ellipse([ax - 13, ay - 25, ax + 13, ay + 1], fill=(190, 180, 200, 255))
+    d.pieslice([ax - 27, ay + 4, ax + 27, ay + 52], 180, 360, fill=(190, 180, 200, 255))
+    return out
+
+
+@lru_cache(None)
+def box_text(text, kind):
+    if kind == "typed":
+        return make_text(text, font(APTOS_BLACK, 56), fill=WHITE)
+    if kind == "placeholder":
+        return make_text(text, font(os.path.expanduser("~/Library/Fonts/Aptos-SemiBold.ttf"), 44), fill=(150, 138, 165))
+    return make_text(text, font(APTOS_BLACK, 44), fill=GOLD if kind == "post_on" else (120, 108, 135))
+
+
+def comment_box_offset(t):
+    """Horizontal slide of the comment box: in, out for the follow part, back in for the ending."""
+    if t < T.T_FOLLOW:
+        return 0.0
+    if t < T.T_END or not T.SETTINGS.get("repeat_cta", True):
+        return -1150 * in_out(prog(t, T.T_FOLLOW, 0.4))
+    return 1150 * (1 - out_cubic(prog(t, T.T_END, 0.45)))
+
+
+def draw_comment(canvas, t):
+    if T.MODE != "comment" or t < T.T_CTA + 0.1:
+        return
+    dx = comment_box_offset(t)
+    if dx <= -1100:
+        return
+    p = prog(t, T.T_CTA + 0.15, 0.4)
+    y = BOX_Y + 60 * (1 - out_cubic(p))
+    a = clamp(p * 2.5)
+    lit = decay(t, T.T_POST, 5)
+    place(canvas, comment_box_sprite(False), 540 + dx, y, alpha=a)
+    if lit > 0.02:
+        place(canvas, comment_box_sprite(True), 540 + dx, y, alpha=a * lit)
+
+    kw = T.KEYWORD
+    ending = t >= T.T_END
+    if ending:
+        shown, text_a, text_dy = kw, 1.0, 0
+    else:
+        n = 0 if t < T.T_KW else min(len(kw), int((t - T.T_KW) / T.TYPE_STEP) + 1)
+        shown = kw[:n]
+        fly = prog(t, T.T_POST + 0.12, 0.35)
+        text_a, text_dy = 1 - fly, -70 * out_cubic(fly)
+        if fly >= 1:
+            shown = ""
+    if shown:
+        spr = box_text(shown, "typed")
+        composite(canvas, spr, TEXT_X + dx, y + text_dy - spr.height / 2, alpha=a * text_a)
+        caret_x = TEXT_X + dx + spr.width + 10
+    else:
+        spr = box_text("Add a comment...", "placeholder")
+        composite(canvas, spr, TEXT_X + dx, y - spr.height / 2, alpha=a * 0.9)
+        caret_x = TEXT_X + dx - 6
+    typing = T.T_KW <= t < T.T_KW + len(kw) * T.TYPE_STEP + 0.1
+    if (typing or (t * 2) % 1 < 0.55) and (shown or t < T.T_KW) and text_a > 0.5:
+        ImageDraw.Draw(canvas).rectangle([caret_x, y - 30, caret_x + 4, y + 30], fill=(255, 255, 255, int(255 * a)))
+
+    has_text = bool(shown) or ending
+    pop = 1.0 + 0.3 * decay(t, T.T_POST, 9) + (0.06 * beat_env(t) if ending else 0)
+    place(canvas, box_text("Post", "post_on" if has_text else "post_off"), POST_X + dx, y, scale=pop, alpha=a)
+
+    age = t - T.T_POST
+    if 0 <= age < 1.1 and not ending:
+        for k in range(6):
+            q = prog(age, k * 0.05, 0.9)
+            if 0 < q < 1:
+                place(canvas, heart_sprite(), POST_X + 40 * math.sin(k * 2.3 + age * 5) + (k - 2.5) * 14,
+                      y - 30 - 260 * out_cubic(q), scale=0.38 * out_back(prog(q, 0, 0.3)), alpha=1 - q)
+
+
+def draw_dm(canvas, t):
+    if T.MODE != "comment" or t < T.T_DM:
+        return
+    dx = comment_box_offset(t) if t < T.T_END else -1200
+    age = t - T.T_DM
+    if age < PLANE_FLIGHT + 0.3:
+        for k in range(8):
+            q = clamp((age - k * 0.025) / PLANE_FLIGHT)
+            if q <= 0:
+                continue
+            x = lerp(POST_X, 1010, q)
+            y = lerp(BOX_Y, 130, q) - 260 * math.sin(math.pi * q)
+            if k == 0:
+                dq = 0.02
+                x2, y2 = lerp(POST_X, 1010, q + dq), lerp(BOX_Y, 130, q + dq) - 260 * math.sin(math.pi * (q + dq))
+                ang = -math.degrees(math.atan2(y2 - y, x2 - x))
+                place(canvas, plane_sprite(), x, y, scale=1 - 0.4 * q, rot=ang, alpha=1 - prog(q, 0.85, 0.15))
+            else:
+                place(canvas, soft_dot(7, GOLD), x, y, alpha=(1 - k / 8) * 0.7 * (1 - q))
+    if dx <= -1100:
+        return
+    p = prog(t, T.T_DM + 0.1, 0.4)
+    place(canvas, dm_chip(), 540 + dx, 1312, scale=out_back(p), alpha=clamp(p * 3))
+
+
+@lru_cache(None)
+def plane_sprite():
+    pad = 30
+    w, h = 120, 100
+    m = Image.new("L", (w + 2 * pad, h + 2 * pad), 0)
+    d = ImageDraw.Draw(m)
+    d.polygon([(pad, pad + 44), (pad + w, pad + h / 2), (pad + 30, pad + 58)], fill=255)
+    d.polygon([(pad + 30, pad + 58), (pad + w, pad + h / 2), (pad + 44, pad + h)], fill=200)
+    out = Image.new("RGBA", m.size, (0, 0, 0, 0))
+    out.alpha_composite(solid(m.size, GOLD, m.filter(ImageFilter.GaussianBlur(12)).point(lambda v: int(v * 0.9))))
+    out.alpha_composite(solid(m.size, WHITE, m))
+    return out
+
+
+@lru_cache(None)
+def dm_chip():
+    return pill("LINK IN DM", 42, ((0, (255, 60, 120)), (1, (255, 140, 70))), 92, dot=True)
+
+
+@lru_cache(None)
+def follow_sprite(following):
+    w, h = 600, 134
+    pad = 40
+    out = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+    m = rounded_mask(w, h, h // 2)
+    glow_m = Image.new("L", out.size, 0)
+    glow_m.paste(m, (pad, pad))
+    col = GOLD if following else PINK
+    out.alpha_composite(solid(out.size, col, glow_m.filter(ImageFilter.GaussianBlur(20)).point(lambda v: int(v * 0.7))))
+    if following:
+        body = gradient((w, h), [(0, (48, 32, 60)), (1, (20, 12, 28))]).convert("RGBA")
+    else:
+        body = gradient((w, h), [(0, (255, 72, 120)), (1, (255, 140, 60))], horizontal=True).convert("RGBA")
+    body.putalpha(m)
+    out.alpha_composite(body, dest=(pad, pad))
+    d = ImageDraw.Draw(out)
+    if following:
+        d.rounded_rectangle([pad, pad, pad + w, pad + h], h // 2, outline=GOLD + (255,), width=4)
+    label = make_text("FOLLOWING" if following else "FOLLOW", font(AVENIR, 62, HEAVY), fill=WHITE, tracking=3)
+    lx = pad + (w - label.width) / 2 + (30 if following else 0)
+    out.alpha_composite(label, dest=(int(lx), pad + (h - label.height) // 2))
+    if following:
+        cx, cy = int(lx) - 44, pad + h // 2
+        d.line([(cx - 18, cy), (cx - 4, cy + 15), (cx + 20, cy - 16)], fill=GOLD + (255,), width=9, joint="curve")
+    return out
+
+
+def draw_follow(canvas, t):
+    if T.MODE != "comment" or not (T.T_FOLLOW <= t < T.T_END + 0.5):
+        return
+    dx = 1150 * (1 - out_cubic(prog(t, T.T_FOLLOW + 0.1, 0.45))) - 1150 * in_out(prog(t, T.T_END, 0.4))
+    y = 1180
+    tap = T.T_TAP
+    following = t >= tap + 0.08
+    sc = 1.0
+    if tap <= t < tap + 0.08:
+        sc = 0.92
+    elif following:
+        sc = 0.92 + 0.08 * out_back(prog(t, tap + 0.08, 0.3))
+    place(canvas, follow_sprite(following), 540 + dx, y, scale=sc)
+    tx, ty = 540 + 150 + dx, y + 10
+    q = prog(t, tap - 0.45, 0.4)
+    if 0 < q and t < tap + 0.35:
+        fx, fy = lerp(820, tx, out_cubic(q)), lerp(1460, ty, out_cubic(q))
+        press = 0.75 if tap <= t else 1.0
+        place(canvas, soft_dot(46, WHITE), fx, fy, scale=press, alpha=0.75 * (1 - prog(t, tap + 0.1, 0.25)))
+    k = prog(t, tap, 0.5)
+    if 0 < k < 1:
+        place(canvas, ring(240, 6), tx, ty, scale=0.3 + 1.6 * out_cubic(k), alpha=0.8 * (1 - k))
+
+
 def draw_code(canvas, t):
-    if t < T.T_CODE + 0.15:
+    if T.MODE != "code" or t < T.T_CODE + 0.15:
         return
     p0 = prog(t, T.T_CODE + 0.2, 0.4)
     label = code_label()
@@ -772,7 +1075,7 @@ def digit_sprite(d):
 
 
 def draw_play(canvas, t, cs):
-    if t < T.T_PLAY:
+    if T.MODE != "code" or t < T.T_PLAY:
         return
     s, cx, cy = cs
     p = prog(t, T.T_PLAY, 0.4)
@@ -883,8 +1186,9 @@ def post(canvas, ui, t, frame):
 
 def render_frame(fg, bg, t, frame):
     dark = 0.62
-    dark = lerp(dark, 0.38, out_cubic(prog(t, T.T_MYSTERY, 0.4)) * (1 - prog(t, T.T_JIHAAN, 0.2)))
-    dark *= lerp(1, 0.8, prog(t, T.T_CODE, 0.5))
+    if T.MYSTERY:
+        dark = lerp(dark, 0.38, out_cubic(prog(t, T.T_MYSTERY, 0.4)) * (1 - prog(t, T.T_JIHAAN, 0.2)))
+    dark *= lerp(1, 0.8, prog(t, T.T_SHRINK, 0.5))
     canvas = Image.fromarray((bg.astype(np.float32) * dark).astype(np.uint8)).convert("RGBA")
     draw_bokeh(canvas, t)
     draw_rays(canvas, t)
@@ -899,8 +1203,11 @@ def render_frame(fg, bg, t, frame):
     draw_typed(ui, t, frame)
     draw_name(ui, t)
     draw_sparks(ui, t)
-    draw_link_headline(ui, t)
+    draw_headline(ui, t)
     draw_code(ui, t)
+    draw_comment(ui, t)
+    draw_dm(ui, t)
+    draw_follow(ui, t)
     draw_captions(ui, t)
     return post(canvas, ui, t, frame)
 
@@ -910,14 +1217,14 @@ def render_frame(fg, bg, t, frame):
 def prepare_clips(tmp):
     fg_path, bg_path = os.path.join(tmp, "fg.mp4"), os.path.join(tmp, "bg.mp4")
     args, chains = ["ffmpeg", "-v", "error", "-y"], []
-    for i, (a, b, path, src, crop, is_image) in enumerate(T.EDIT):
+    for i, (a, b, path, src, crop, is_image, speed) in enumerate(T.EDIT):
         if is_image:
             args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{b - a + 0.3:.3f}", "-i", path]
         else:
-            args += ["-ss", f"{src:.3f}", "-t", f"{b - a + 0.3:.3f}", "-i", path]
+            args += ["-ss", f"{src:.3f}", "-t", f"{(b - a) / speed + 0.3:.3f}", "-i", path]
         cw, ch, cx, cy = crop
         frames = round(b * FPS) - round(a * FPS)
-        chains.append(f"[{i}:v]fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS,"
+        chains.append(f"[{i}:v]setpts={speed:.4f}*(PTS-STARTPTS),fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS,"
                       f"crop={cw}:{ch}:{cx}:{cy},scale={FG_W}:{FG_H}:force_original_aspect_ratio=increase:"
                       f"flags=lanczos,crop={FG_W}:{FG_H},eq=contrast=1.06:saturation=1.15,setsar=1,"
                       f"format=yuv420p[v{i}]")
@@ -948,8 +1255,10 @@ class Reader:
 
 
 def preview_times():
-    return [1.6, (T.T_MYSTERY + T.T_JIHAAN) / 2 + 1.0, T.T_NAME + 0.7, (T.T_CUTS or [T.T_NAME + 2])[0] + 0.5,
-            T.T_CTA + 1.4, T.T_LOCKS[-1] + 0.6, T.T_STAMP + 0.6]
+    head = [1.6, (T.T_MYSTERY + T.T_JIHAAN) / 2 + 1.0, T.T_NAME + 0.7, (T.T_CUTS or [T.T_NAME + 2])[0] + 0.5]
+    if T.MODE == "code":
+        return head + [T.T_CTA + 1.4, T.T_LOCKS[-1] + 0.6, T.T_STAMP + 0.6]
+    return head + [T.T_KW + 0.5, T.T_DM + 0.5, T.T_TAP + 0.6, T.T_STAMP + 0.6]
 
 
 def main(argv=None):
@@ -984,7 +1293,7 @@ def main(argv=None):
         sheet = Image.new("RGB", (360 * len(frames), 640))
         for k, im in enumerate(frames):
             sheet.paste(im, (360 * k, 0))
-        path = os.path.join(T.WORK_DIR, "preview.jpg")
+        path = os.path.join(T.WORK_DIR, os.path.basename(os.path.normpath(T.INPUT_DIR)) + "-preview.jpg")
         sheet.save(path, quality=90)
         shutil.rmtree(tmp, ignore_errors=True)
         print(path)
