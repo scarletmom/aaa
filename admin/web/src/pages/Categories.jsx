@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Ellipsis, PencilLine, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { categoryPath, formatCount } from "../lib/content.js";
-import { Button } from "../ui/controls.jsx";
+import { Button, TextInput } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { CategoryAvatar, SetupNotice, isSetupError } from "../ui/site.jsx";
+import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 export default function Categories() {
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params] = useSearchParams();
-  const query = (params.get("q") || "").trim().toLowerCase();
+  const [params, setParams] = useSearchParams();
+  const rawQuery = params.get("q") || "";
+  const query = rawQuery.trim().toLowerCase();
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const phone = usePhone();
+  usePageHeader({ title: "Categories", back: { to: "/settings" } });
   const [categories, setCategories] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
 
@@ -42,29 +48,34 @@ export default function Categories() {
     }
   };
 
-  const total = categories?.reduce((sum, c) => sum + c.postCount, 0) ?? 0;
-
   return (
     <div className="home">
       <div className="home-head">
         <div>
-          <h1>Categories</h1>
-          <p className="home-sub">
-            {categories ? (
-              <>
-                <span className="mono">{categories.length}</span> {categories.length === 1 ? "category" : "categories"} covering <span className="mono">{formatCount(total)}</span>{" "}
-                {total === 1 ? "post" : "posts"}. /r shows them as filter chips.
-              </>
-            ) : (
-              "Group posts by model, author or type"
-            )}
-          </p>
+          <h1 className="page-title">Categories</h1>
         </div>
-        {!setupNeeded && (
-          <Button variant="primary" icon={Plus} onClick={() => navigate("/categories/new")}>
-            New category
-          </Button>
-        )}
+        {!setupNeeded &&
+          (phone ? (
+            <HeaderActions>
+              <HeaderPlus label="New category" onClick={() => navigate("/categories/new")} />
+            </HeaderActions>
+          ) : (
+            <Button variant="primary" icon={Plus} onClick={() => navigate("/categories/new")}>
+              New category
+            </Button>
+          ))}
+      </div>
+
+      <div className="content-toolbar">
+        <TextInput
+          type="search"
+          icon={Search}
+          className="toolbar-search"
+          placeholder="Search categories"
+          aria-label="Search categories"
+          value={rawQuery}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {setupNeeded ? (

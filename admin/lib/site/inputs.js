@@ -30,6 +30,8 @@ function origin(raw) {
 }
 
 const SITE_URL = origin(process.env.SITE_URL);
+// Kept with its path, as the blogsite may be served from a subfolder.
+const BLOGSITE_URL = HTTP_URL.test(process.env.BLOGSITE_URL || "") ? process.env.BLOGSITE_URL.trim().replace(/\/+$/, "") : "";
 
 const trim = (value, max) => String(value ?? "").trim().slice(0, max);
 const isOn = (value) => value === true || value === 1 || /^(true|1|yes|on)$/i.test(trim(value, 8));
@@ -96,6 +98,7 @@ async function createPost(body) {
 module.exports = {
   HTTP_URL,
   SITE_URL,
+  BLOGSITE_URL,
   TERABOX_KEY,
   TERABOX_DURATION,
   InputError,

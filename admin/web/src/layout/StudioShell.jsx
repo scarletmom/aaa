@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DropdownMenu } from "radix-ui";
-import { Clapperboard, LogOut, Menu as MenuIcon, Plus, Search, SquarePlay, Tags, Workflow, X } from "lucide-react";
+import { ArrowLeft, Clapperboard, LogOut, Menu as MenuIcon, Plus, Search, SquarePlay, Tags, Workflow, X } from "lucide-react";
 import { signOut } from "../lib/api.js";
 import { useSite } from "../lib/site.js";
+import { usePhone } from "../lib/useMediaQuery.js";
 import { createWorkflow, workflowPath } from "../lib/workflow.js";
 import { Button, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { NAV, sectionFor } from "./nav.js";
+import { GROUPS, NAV, groupFor, sectionFor, sectionsOf } from "./nav.js";
+import { PageHeaderProvider } from "./headerBack.jsx";
 
 const COLLAPSED_KEY = "studio:sidebar-collapsed";
-const DRAWER_QUERY = "(max-width: 899px)";
 
 function readCollapsed() {
   try {
@@ -20,18 +21,7 @@ function readCollapsed() {
   }
 }
 
-function useMediaQuery(query) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const onChange = () => setMatches(list.matches);
-    list.addEventListener("change", onChange);
-    return () => list.removeEventListener("change", onChange);
-  }, [query]);
-  return matches;
-}
-
-function SiteAvatar({ name, size }) {
+export function SiteAvatar({ name, size }) {
   return (
     <span className={`site-avatar site-avatar-${size}`} aria-hidden="true">
       {(name || "?").trim().charAt(0).toUpperCase()}
@@ -49,6 +39,28 @@ function Logo() {
       </svg>
       <span>Studio</span>
     </Link>
+  );
+}
+
+function HeaderBack({ back }) {
+  const navigate = useNavigate();
+  const goBack = () => (back.onClick ? back.onClick() : navigate(back.to));
+  return (
+    <button type="button" className="header-back" onClick={goBack} disabled={back.disabled}>
+      <ArrowLeft size={22} strokeWidth={1.75} />
+      Back
+    </button>
+  );
+}
+
+// Phone header for a page that names itself: Back (or the logo), the page title centred, the page's own actions.
+function PageHeader({ page, actionsRef }) {
+  return (
+    <>
+      <div className="page-header-start">{page.back && <HeaderBack back={page.back} />}</div>
+      <h1 className="page-header-title">{page.title}</h1>
+      <div className="page-header-end" ref={actionsRef} />
+    </>
   );
 }
 
@@ -117,26 +129,83 @@ function AccountMenu({ site }) {
   );
 }
 
+// Kept outside the component so a tab still remembers its page after a trip to the full-screen workflow editor.
+const lastByGroup = {};
+
+// Each tab reopens where it was left; tapping the tab you are on goes back to its first list.
+function TabBar() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const current = groupFor(pathname);
+
+  useEffect(() => {
+    lastByGroup[current.key] = pathname + search;
+  }, [current, pathname, search]);
+
+  const open = (group) => {
+    if (group === current) {
+      const home = group.sections[0];
+      if (pathname + search !== home) navigate(home);
+      return;
+    }
+    navigate(lastByGroup[group.key] || group.sections[0]);
+  };
+
+  return (
+    <nav className="tabbar" aria-label="Studio navigation">
+      {GROUPS.map((group) => {
+        const Icon = group.icon;
+        const active = group === current;
+        return (
+          <button key={group.key} type="button" className="tabbar-item" aria-current={active ? "page" : undefined} onClick={() => open(group)}>
+            <span className="tabbar-icon">
+              <Icon size={22} strokeWidth={active ? 2 : 1.5} />
+            </span>
+            <span className="tabbar-label">{group.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+// Only on a group's list pages: a details page has its own way back.
+function SectionToggle() {
+  const { pathname } = useLocation();
+  const group = groupFor(pathname);
+  if (group.sections.length < 2 || !group.sections.includes(pathname)) return null;
+  return (
+    <nav className="section-toggle" aria-label={group.label}>
+      {sectionsOf(group).map(({ to, label, tab, icon: Icon }) => (
+        <NavLink key={to} to={to} className="section-toggle-item" aria-label={tab || label} title={tab || label} replace>
+          <Icon size={20} strokeWidth={1.75} />
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export default function StudioShell() {
   const { name: site } = useSite();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { toast } = useFeedback();
-  const isDrawer = useMediaQuery(DRAWER_QUERY);
+  const isPhone = usePhone();
+  // On phones these tabs' headers are just the logo and their section switch; their lists have their own search.
+  const bareHeader = isPhone && ["content", "users", "workflows"].includes(groupFor(pathname).key);
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  // A page's title and Back for the phone header, and where its header actions render.
+  const [page, setPage] = useState(null);
+  const [actionsSlot, setActionsSlot] = useState(null);
+  const pageHeader = useMemo(() => ({ setPage, actionsSlot }), [actionsSlot]);
 
-  useEffect(() => setDrawerOpen(false), [pathname, isDrawer]);
-
-  const toggleSidebar = () => {
-    if (isDrawer) return setDrawerOpen((open) => !open);
+  const toggleSidebar = () =>
     setCollapsed((value) => {
       try {
         localStorage.setItem(COLLAPSED_KEY, value ? "0" : "1");
       } catch {}
       return !value;
     });
-  };
 
   const newWorkflow = async () => {
     try {
@@ -147,53 +216,69 @@ export default function StudioShell() {
     }
   };
 
-  const mode = isDrawer ? (drawerOpen ? "drawer-open" : "drawer") : collapsed ? "mini" : "full";
+  const mode = isPhone ? "phone" : collapsed ? "mini" : "full";
 
   return (
     <div className="studio" data-sidebar={mode}>
-      <header className="studio-header">
-        <Tip label={mode === "full" || mode === "drawer-open" ? "Collapse menu" : "Expand menu"}>
-          <button type="button" className="icon-btn" aria-label="Toggle menu" aria-expanded={mode === "full" || mode === "drawer-open"} onClick={toggleSidebar}>
-            <MenuIcon size={20} strokeWidth={1.5} />
-          </button>
-        </Tip>
-        <Logo />
-        <div className="studio-header-center">
-          <HeaderSearch />
-        </div>
-        <Menu
-          trigger={
-            <Button className="create-btn" icon={Plus}>
-              Create
-            </Button>
-          }
-          items={[
-            { label: "New post", icon: SquarePlay, onSelect: () => navigate("/content/new") },
-            { label: "Post from reel", icon: Clapperboard, onSelect: () => navigate("/reels") },
-            { label: "New category", icon: Tags, onSelect: () => navigate("/categories/new") },
-            "separator",
-            { label: "New workflow", icon: Workflow, onSelect: newWorkflow },
-          ]}
-        />
-        <AccountMenu site={site} />
+      <header className={`studio-header${isPhone && page ? " has-page" : ""}`}>
+        {isPhone && page ? (
+          <PageHeader page={page} actionsRef={setActionsSlot} />
+        ) : (
+          <>
+            {!isPhone && (
+              <Tip label={mode === "full" ? "Collapse menu" : "Expand menu"}>
+                <button type="button" className="icon-btn" aria-label="Toggle menu" aria-expanded={mode === "full"} onClick={toggleSidebar}>
+                  <MenuIcon size={20} strokeWidth={1.5} />
+                </button>
+              </Tip>
+            )}
+            <Logo />
+            <div className="studio-header-center">{!bareHeader && <HeaderSearch />}</div>
+            {bareHeader && <div className="page-header-end" ref={setActionsSlot} />}
+            {isPhone && <SectionToggle />}
+            {!bareHeader && (
+              <>
+                <Menu
+                  trigger={
+                    <Button className="create-btn" icon={Plus} aria-label="Create">
+                      Create
+                    </Button>
+                  }
+                  items={[
+                    { label: "New post", icon: SquarePlay, onSelect: () => navigate("/content/new") },
+                    { label: "Post from reel", icon: Clapperboard, onSelect: () => navigate("/reels") },
+                    { label: "New category", icon: Tags, onSelect: () => navigate("/categories/new") },
+                    "separator",
+                    { label: "New workflow", icon: Workflow, onSelect: newWorkflow },
+                  ]}
+                />
+                <AccountMenu site={site} />
+              </>
+            )}
+          </>
+        )}
       </header>
 
-      <aside className="studio-sidebar" aria-label="Studio navigation">
-        <nav className="studio-nav">
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className="nav-item" title={mode === "mini" ? label : undefined}>
-              <Icon size={20} strokeWidth={1.5} className="nav-icon" />
-              <span className="nav-label">{label}</span>
-            </NavLink>
-          ))}
-        </nav>
-      </aside>
-
-      {mode === "drawer-open" && <div className="studio-scrim" onClick={() => setDrawerOpen(false)} />}
+      {!isPhone && (
+        <aside className="studio-sidebar" aria-label="Studio navigation">
+          <nav className="studio-nav">
+            {NAV.map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} className="nav-item" title={mode === "mini" ? label : undefined}>
+                <Icon size={20} strokeWidth={1.5} className="nav-icon" />
+                <span className="nav-label">{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+        </aside>
+      )}
 
       <main className="studio-main">
-        <Outlet />
+        <PageHeaderProvider value={pageHeader}>
+          <Outlet />
+        </PageHeaderProvider>
       </main>
+
+      {isPhone && <TabBar />}
     </div>
   );
 }

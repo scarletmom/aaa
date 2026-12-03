@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Ellipsis, ExternalLink, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router";
+import { Ellipsis, ExternalLink, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate } from "../lib/content.js";
 import { Button, TextInput } from "../ui/controls.jsx";
-import { Field } from "../ui/form.jsx";
+import { Field, SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const toForm = (video) => ({
   key: video.key,
@@ -109,28 +110,20 @@ export default function TeraboxVideoEditor() {
   return (
     <div className="home details">
       <div className="details-head">
-        <Link to="/terabox-videos" className="details-back">
-          <ArrowLeft size={16} strokeWidth={1.75} />
-          Terabox videos
-        </Link>
+        <DetailsBack to="/terabox-videos" label="Terabox videos" title="Terabox video" />
         <div className="details-title-row">
-          <h1>Terabox video</h1>
+          <h1 className="page-title">Terabox video</h1>
           <div className="spacer" />
-          {dirty && <span className="unsaved">Unsaved changes</span>}
-          <Menu
-            trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
-            items={[
-              video.teraboxUrl && { label: "Open on Terabox", icon: ExternalLink, onSelect: () => window.open(video.teraboxUrl, "_blank", "noopener") },
-              video.teraboxUrl && "separator",
-              { label: "Delete video", icon: Trash2, danger: true, onSelect: remove },
-            ]}
-          />
-          <Button onClick={() => setForm(saved)} disabled={!dirty || saving}>
-            Undo changes
-          </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>
-            Save
-          </Button>
+          <HeaderActions>
+            <Menu
+              trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
+              items={[
+                video.teraboxUrl && { label: "Open on Terabox", icon: ExternalLink, onSelect: () => window.open(video.teraboxUrl, "_blank", "noopener") },
+                video.teraboxUrl && "separator",
+                { label: "Delete video", icon: Trash2, danger: true, onSelect: remove },
+              ]}
+            />
+          </HeaderActions>
         </div>
       </div>
 
@@ -193,6 +186,7 @@ export default function TeraboxVideoEditor() {
           </div>
         </aside>
       </form>
+      <SaveBar dirty={dirty} saving={saving} canSave={dirty} onUndo={() => setForm(saved)} onSave={save} />
     </div>
   );
 }

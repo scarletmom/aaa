@@ -40,11 +40,20 @@
   display: flex;
   gap: 8px;
   margin-top: 24px;
+  overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.content-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .content-tab {
   position: relative;
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -71,7 +80,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--accent);
@@ -122,12 +131,12 @@
 }
 
 .wf-row:hover {
-  background: rgb(237 237 237 / 0.025);
+  background: rgb(var(--ink) / 0.025);
 }
 
 .wf-row:focus-visible {
   outline: none;
-  background: rgb(237 237 237 / 0.04);
+  background: rgb(var(--ink) / 0.04);
 }
 
 .wf-head {
@@ -192,7 +201,7 @@
 
 .wf-skeleton {
   cursor: default;
-  background: linear-gradient(90deg, transparent, rgb(237 237 237 / 0.02), transparent) var(--surface);
+  background: linear-gradient(90deg, transparent, rgb(var(--ink) / 0.02), transparent) var(--surface);
 }
 
 /* ---- route: the workflow's chain in miniature ---- */
@@ -317,4 +326,148 @@
     --pad-x: 16px;
     padding-bottom: 48px;
   }
+}
+
+/* ---- settings: inset grouped rows, like the iPhone Settings app ---- */
+
+.settings {
+  max-width: 640px;
+  --pad-y: 20px;
+}
+
+.settings-card {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.settings-account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.settings-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-account-name {
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-account-role {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.settings-group {
+  margin-top: 24px;
+}
+
+.settings-group-title {
+  margin: 0 0 6px 16px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.settings-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  text-align: left;
+  transition: background-color var(--fast) var(--ease);
+}
+
+/* separators start after the icon, as on iOS */
+.settings-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 60px;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.settings-row:active {
+  background: var(--raised);
+}
+
+@media (hover: hover) {
+  .settings-row:hover {
+    background: var(--raised);
+  }
+}
+
+.settings-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #fff;
+}
+
+.tone-system {
+  background: #6e6e78;
+}
+
+.tone-light {
+  background: #f5a623;
+}
+
+.tone-dark {
+  background: #5b5bd6;
+}
+
+.tone-orange {
+  background: #f0533e;
+}
+
+.tone-blue {
+  background: #2f80ed;
+}
+
+.settings-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-check {
+  flex: none;
+  color: var(--accent);
+}
+
+.settings-chevron {
+  flex: none;
+  color: var(--text-3);
+}
+
+.settings-signout {
+  justify-content: center;
+  color: var(--err-text);
+  font-weight: 500;
 }

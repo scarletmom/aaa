@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Ellipsis, Eye, EyeOff, PencilLine, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, shortPath } from "../lib/content.js";
-import { Button, Switch, Tip } from "../ui/controls.jsx";
+import { Button, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 export default function Shorts() {
+  const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params] = useSearchParams();
-  const query = (params.get("q") || "").trim().toLowerCase();
+  const [params, setParams] = useSearchParams();
+  const rawQuery = params.get("q") || "";
+  const query = rawQuery.trim().toLowerCase();
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
   const [shorts, setShorts] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
@@ -54,30 +59,37 @@ export default function Shorts() {
     }
   };
 
-  const live = shorts?.filter((s) => s.enabled).length ?? 0;
-
   return (
     <div className="home">
       <div className="home-head">
         <div>
           <h1>Shorts</h1>
-          <p className="home-sub">
-            {shorts ? (
-              <>
-                <span className="mono">{shorts.length}</span> {shorts.length === 1 ? "short" : "shorts"}, <span className="mono">{live}</span> live. They show
-                as Shorts shelves on the videos home page.
-              </>
-            ) : (
-              "Vertical clips for the Shorts shelf and feed"
-            )}
-          </p>
         </div>
-        {!setupNeeded && (
-          <Button variant="primary" icon={Plus} onClick={() => navigate("/shorts/new")}>
-            New short
-          </Button>
-        )}
+        {!setupNeeded &&
+          (phone ? (
+            <HeaderActions>
+              <HeaderPlus label="New short" onClick={() => navigate("/shorts/new")} />
+            </HeaderActions>
+          ) : (
+            <Button variant="primary" icon={Plus} onClick={() => navigate("/shorts/new")}>
+              New short
+            </Button>
+          ))}
       </div>
+
+      {!setupNeeded && (
+        <div className="content-toolbar">
+          <TextInput
+            type="search"
+            icon={Search}
+            className="toolbar-search"
+            placeholder="Search title or category"
+            aria-label="Search shorts by title or category"
+            value={rawQuery}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      )}
 
       {setupNeeded ? (
         <SetupNotice />

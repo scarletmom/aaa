@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ImageUp, RefreshCw, Save } from "lucide-react";
+import { ImageUp, RefreshCw, Save } from "lucide-react";
 import { api } from "../lib/api.js";
 import { loadSite, publicPostUrl, uniqueTag } from "../lib/content.js";
 import { failureMessage, fieldErrors, runReelStep } from "../lib/reels.js";
+import { useBackLock } from "./useBackLock.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
@@ -14,7 +15,7 @@ import { DeviceImageButton, ThumbnailChooser, useThumbnailUpload } from "./thumb
 
 const REQUIRED = { title: "Title is required.", description: "Description is required.", realUrl: "Real URL is required." };
 
-export default function PostStep({ draft, update, go, back }) {
+export default function PostStep({ draft, update, go, lockBack }) {
   const { toast } = useFeedback();
   const form = draft.form;
   const [errors, setErrors] = useState({});
@@ -23,6 +24,7 @@ export default function PostStep({ draft, update, go, back }) {
   const [categories, setCategories] = useState([]);
   const [taken, setTaken] = useState(new Set());
   const elapsed = useElapsed(saving);
+  useBackLock(lockBack, saving);
   const { uploading, uploadFile } = useThumbnailUpload(update);
   const selectedUpload = draft.thumbnails.find((t) => t.url === form.thumbnail);
 
@@ -198,9 +200,6 @@ export default function PostStep({ draft, update, go, back }) {
       </div>
 
       <div className="reel-actions reel-footer">
-        <Button variant="ghost" icon={ArrowLeft} onClick={back} disabled={saving}>
-          Back
-        </Button>
         <div className="spacer" />
         {saving && <span className="reel-progress mono">Saving… {elapsed}s</span>}
         <Button type="submit" variant="primary" icon={Save} loading={saving} disabled={Boolean(uploading)}>

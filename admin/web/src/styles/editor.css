@@ -58,7 +58,7 @@
 
 .title-input:focus {
   background: var(--bg);
-  border-color: rgb(237 237 237 / 0.24);
+  border-color: rgb(var(--ink) / 0.24);
 }
 
 .slug {
@@ -162,7 +162,7 @@
 
 .btn-ghost.danger-ghost:hover:not(:disabled) {
   background: var(--err-soft);
-  color: #f07b7f;
+  color: var(--err-text);
 }
 
 .react-flow__attribution {
@@ -192,7 +192,7 @@
 }
 
 .react-flow__node:hover .step {
-  border-color: rgb(237 237 237 / 0.22);
+  border-color: rgb(var(--ink) / 0.22);
 }
 
 .step.is-selected {
@@ -320,7 +320,7 @@
   height: 12px;
   border-radius: 50%;
   background: var(--bg);
-  border: 1.5px solid rgb(237 237 237 / 0.35);
+  border: 1.5px solid rgb(var(--ink) / 0.35);
   transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
 }
 
@@ -401,14 +401,14 @@
 .step-actions button[data-state="open"],
 .step-actions button:not([aria-disabled="true"]):hover,
 .wire-tools button:hover {
-  background: rgb(237 237 237 / 0.08);
+  background: rgb(var(--ink) / 0.08);
   color: var(--text);
 }
 
 .step-actions button.danger:hover,
 .wire-tools button.danger:hover {
   background: var(--err-soft);
-  color: #f07b7f;
+  color: var(--err-text);
 }
 
 .react-flow__node:hover .step-actions,
@@ -435,7 +435,7 @@
 .step-add-wire {
   width: 28px;
   height: 1px;
-  background: rgb(237 237 237 / 0.2);
+  background: rgb(var(--ink) / 0.2);
 }
 
 .step-add-btn {
@@ -462,17 +462,17 @@
 /* ---- wires ---- */
 
 .react-flow__edge-path.wire {
-  stroke: rgb(237 237 237 / 0.22);
+  stroke: rgb(var(--ink) / 0.22);
   stroke-width: 1.5;
   transition: stroke var(--fast) var(--ease);
 }
 
 .react-flow__edge:hover .wire {
-  stroke: rgb(237 237 237 / 0.45);
+  stroke: rgb(var(--ink) / 0.45);
 }
 
 .wire.is-run {
-  stroke: rgb(237 237 237 / 0.7);
+  stroke: rgb(var(--ink) / 0.7);
 }
 
 .wire.is-selected {
@@ -480,7 +480,7 @@
 }
 
 .wire.is-live {
-  stroke: rgb(237 237 237 / 0.5);
+  stroke: rgb(var(--ink) / 0.5);
   stroke-dasharray: 6 6;
   animation: flow 600ms linear infinite;
 }
@@ -612,7 +612,7 @@
 }
 
 .run-card.is-error .run-card-result {
-  color: #f07b7f;
+  color: var(--err-text);
 }
 
 /* ---- history drawer ---- */
@@ -699,7 +699,7 @@
 .run-row-err {
   padding-left: 16px;
   font: 11px/16px var(--mono);
-  color: #f07b7f;
+  color: var(--err-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -756,7 +756,7 @@
 }
 
 .picker-item.is-active {
-  background: rgb(237 237 237 / 0.06);
+  background: rgb(var(--ink) / 0.06);
 }
 
 .picker-icon {

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "radix-ui";
-import { ArrowLeft, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, History, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, History, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
-import { Field, TextArea } from "../ui/form.jsx";
+import { Field, TextArea, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { RealUrlField } from "../ui/RealUrlField.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = { postTag: "", title: "", description: "", thumbnail: "", realUrl: "", realUrlType: "player", runWorkflow: false, categoryId: NO_CATEGORY, duration: "" };
 
@@ -228,32 +229,24 @@ export default function PostEditor() {
   return (
     <div className="home details">
       <div className="details-head">
-        <Link to="/content" className="details-back">
-          <ArrowLeft size={16} strokeWidth={1.75} />
-          Content
-        </Link>
+        <DetailsBack to="/content" label="Content" title={isNew ? (source ? "Duplicate post" : "New post") : "Post details"} />
         <div className="details-title-row">
-          <h1>{isNew ? (source ? "Duplicate post" : "New post") : "Post details"}</h1>
+          <h1 className="page-title">{isNew ? (source ? "Duplicate post" : "New post") : "Post details"}</h1>
           <div className="spacer" />
-          {dirty && <span className="unsaved">Unsaved changes</span>}
-          {!isNew && (
-            <Menu
-              trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
-              items={[
-                url && { label: "View on site", icon: ExternalLink, onSelect: () => window.open(url, "_blank", "noopener") },
-                { label: post?.enabled ? "Disable" : "Enable", icon: post?.enabled ? EyeOff : Eye, onSelect: () => setEnabled(!post?.enabled) },
-                { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(tag)) },
-                "separator",
-                { label: "Delete post", icon: Trash2, danger: true, onSelect: remove },
-              ]}
-            />
-          )}
-          <Button onClick={() => setForm(saved)} disabled={!dirty || saving}>
-            Undo changes
-          </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!dirty && !isNew}>
-            {isNew ? "Create post" : "Save"}
-          </Button>
+          <HeaderActions>
+            {!isNew && (
+              <Menu
+                trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
+                items={[
+                  url && { label: "View on site", icon: ExternalLink, onSelect: () => window.open(url, "_blank", "noopener") },
+                  { label: post?.enabled ? "Disable" : "Enable", icon: post?.enabled ? EyeOff : Eye, onSelect: () => setEnabled(!post?.enabled) },
+                  { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(tag)) },
+                  "separator",
+                  { label: "Delete post", icon: Trash2, danger: true, onSelect: remove },
+                ]}
+              />
+            )}
+          </HeaderActions>
         </div>
         {source && (
           <p className="home-sub">
@@ -385,6 +378,7 @@ export default function PostEditor() {
           </div>
         </aside>
       </form>
+      <SaveBar dirty={dirty} saving={saving} canSave={dirty || isNew} saveLabel={isNew ? "Create post" : "Save"} onUndo={() => setForm(saved)} onSave={save} />
     </div>
   );
 }

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Ellipsis, Search, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router";
+import { Ellipsis, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { categoryPath } from "../lib/content.js";
 import { Button, Checkbox, Switch, TextInput } from "../ui/controls.jsx";
 import { CategoryIdentity } from "../ui/categories.jsx";
+import { SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
+import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = { name: "", avatar: "", postTags: [] };
 const sameForm = (a, b) => a.name === b.name && a.avatar === b.avatar && [...a.postTags].sort().join() === [...b.postTags].sort().join();
@@ -130,21 +132,13 @@ export default function CategoryEditor() {
   return (
     <div className="home details">
       <div className="details-head">
-        <Link to="/categories" className="details-back">
-          <ArrowLeft size={16} strokeWidth={1.75} />
-          Categories
-        </Link>
+        <DetailsBack to="/categories" label="Categories" title={isNew ? "New category" : "Category details"} />
         <div className="details-title-row">
-          <h1>{isNew ? "New category" : "Category details"}</h1>
+          <h1 className="page-title">{isNew ? "New category" : "Category details"}</h1>
           <div className="spacer" />
-          {dirty && <span className="unsaved">Unsaved changes</span>}
-          {!isNew && <Menu trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />} items={[{ label: "Delete category", icon: Trash2, danger: true, onSelect: remove }]} />}
-          <Button onClick={() => setForm(saved)} disabled={!dirty || saving}>
-            Undo changes
-          </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!dirty && !isNew}>
-            {isNew ? "Create category" : "Save"}
-          </Button>
+          <HeaderActions>
+            {!isNew && <Menu trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />} items={[{ label: "Delete category", icon: Trash2, danger: true, onSelect: remove }]} />}
+          </HeaderActions>
         </div>
       </div>
 
@@ -202,6 +196,7 @@ export default function CategoryEditor() {
           <button type="submit" hidden />
         </div>
       </form>
+      <SaveBar dirty={dirty} saving={saving} canSave={dirty || isNew} saveLabel={isNew ? "Create category" : "Save"} onUndo={() => setForm(saved)} onSave={save} />
     </div>
   );
 }

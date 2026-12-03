@@ -14,6 +14,8 @@ import "./styles/login.css";
 import "./styles/studio.css";
 import "./styles/content.css";
 import "./styles/reels.css";
+import "./styles/mobile.css";
+import { applyTheme } from "./lib/theme.js";
 import { TipProvider } from "./ui/controls.jsx";
 import { FeedbackProvider } from "./ui/overlays.jsx";
 import Workflows from "./pages/Workflows.jsx";
@@ -25,6 +27,7 @@ import Categories from "./pages/Categories.jsx";
 import CategoryEditor from "./pages/CategoryEditor.jsx";
 import Editor from "./pages/Editor.jsx";
 import Visits from "./pages/Visits.jsx";
+import Settings from "./pages/Settings.jsx";
 import Users from "./pages/Users.jsx";
 import Shorts from "./pages/Shorts.jsx";
 import ShortEditor from "./pages/ShortEditor.jsx";
@@ -59,6 +62,7 @@ const router = createBrowserRouter(
         <Route path="/visits" element={<Visits />} />
         <Route path="/workflows" element={<Workflows />} />
         <Route path="/variables" element={<Variables />} />
+        <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="/workflows/:id" element={<Editor />} />
       <Route path="/w/:id" element={<LegacyEditorRedirect />} />
@@ -66,6 +70,8 @@ const router = createBrowserRouter(
     </>
   )
 );
+
+applyTheme();
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

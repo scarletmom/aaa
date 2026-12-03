@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, ImageUp, Link2, Pause, Play, ScanFace, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, ImageUp, Link2, Pause, Play, ScanFace, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { captureFrame, failureMessage, formatClock, imageFromDevice, imageFromUrl, matchGroups, playableUrl, runReelStep } from "../lib/reels.js";
 import { formatDuration } from "../lib/content.js";
+import { useBackLock } from "./useBackLock.js";
 import { Button, Segmented, Tip } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { hostOf, imageFileOf, imageUrlOf, useDocumentPaste, useDropTarget } from "../ui/imageIntake.js";
@@ -16,7 +17,7 @@ const SEARCH_SIZES = [700, 350];
 // Formats the browser can't draw can still be uploaded as a thumbnail, just not searched.
 const readImage = (read) => read({ variants: SEARCH_SIZES }).catch(() => read());
 
-export default function FrameStep({ draft, update, go, back }) {
+export default function FrameStep({ draft, update, go, lockBack }) {
   const { toast } = useFeedback();
   const videoRef = useRef(null);
   const [duration, setDuration] = useState(draft.video?.duration || 0);
@@ -34,6 +35,7 @@ export default function FrameStep({ draft, update, go, back }) {
   const src = draft.video?.url || "";
   const usingImage = (source === "image" || !src) && Boolean(image);
   const elapsed = useElapsed(Boolean(busy));
+  useBackLock(lockBack, Boolean(busy));
   const passedThrough = playableUrl(src);
   const playingSrc = direct ? src : passedThrough;
 
@@ -238,9 +240,6 @@ export default function FrameStep({ draft, update, go, back }) {
       <aside className="reel-side">
         <div className="reel-card reel-side-card">
           <h3>Choose a frame</h3>
-          <p className="reel-lead">
-            Slide to the frame you want, or use your own image. Upload it as the thumbnail, search it for details, or both, using the same one or different ones.
-          </p>
 
           <div className="reel-status-list">
             <div className="reel-status">
@@ -301,9 +300,6 @@ export default function FrameStep({ draft, update, go, back }) {
       </aside>
 
       <div className="reel-actions reel-footer">
-        <Button variant="ghost" icon={ArrowLeft} onClick={back} disabled={Boolean(busy)}>
-          Back
-        </Button>
         <div className="spacer" />
         <Button variant="ghost" icon={SkipForward} className="reel-wide-only" onClick={skip} disabled={Boolean(busy)}>
           {skipLabel}

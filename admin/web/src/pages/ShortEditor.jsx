@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Ellipsis, Eye, EyeOff, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router";
+import { Ellipsis, Eye, EyeOff, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, formatDuration, shortPath } from "../lib/content.js";
 import { Button, TextInput } from "../ui/controls.jsx";
-import { Field } from "../ui/form.jsx";
+import { Field, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, duration: "" };
 
@@ -130,30 +131,22 @@ export default function ShortEditor() {
   return (
     <div className="home details">
       <div className="details-head">
-        <Link to="/shorts" className="details-back">
-          <ArrowLeft size={16} strokeWidth={1.75} />
-          Shorts
-        </Link>
+        <DetailsBack to="/shorts" label="Shorts" title={isNew ? "New short" : "Short details"} />
         <div className="details-title-row">
-          <h1>{isNew ? "New short" : "Short details"}</h1>
+          <h1 className="page-title">{isNew ? "New short" : "Short details"}</h1>
           <div className="spacer" />
-          {dirty && <span className="unsaved">Unsaved changes</span>}
-          {!isNew && short && (
-            <Menu
-              trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
-              items={[
-                { label: short.enabled ? "Disable" : "Enable", icon: short.enabled ? EyeOff : Eye, onSelect: () => setEnabled(!short.enabled) },
-                "separator",
-                { label: "Delete short", icon: Trash2, danger: true, onSelect: remove },
-              ]}
-            />
-          )}
-          <Button onClick={() => setForm(saved)} disabled={!dirty || saving}>
-            Undo changes
-          </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!dirty && !isNew}>
-            {isNew ? "Create short" : "Save"}
-          </Button>
+          <HeaderActions>
+            {!isNew && short && (
+              <Menu
+                trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
+                items={[
+                  { label: short.enabled ? "Disable" : "Enable", icon: short.enabled ? EyeOff : Eye, onSelect: () => setEnabled(!short.enabled) },
+                  "separator",
+                  { label: "Delete short", icon: Trash2, danger: true, onSelect: remove },
+                ]}
+              />
+            )}
+          </HeaderActions>
         </div>
       </div>
 
@@ -212,6 +205,7 @@ export default function ShortEditor() {
           </div>
         </aside>
       </form>
+      <SaveBar dirty={dirty} saving={saving} canSave={dirty || isNew} saveLabel={isNew ? "Create short" : "Save"} onUndo={() => setForm(saved)} onSave={save} />
     </div>
   );
 }

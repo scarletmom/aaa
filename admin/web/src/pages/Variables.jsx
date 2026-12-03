@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Dialog } from "radix-ui";
-import { ArrowDownToLine, Copy, Ellipsis, Eye, EyeOff, KeyRound, Lock, PencilLine, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowDownToLine, Copy, Ellipsis, Eye, EyeOff, KeyRound, Lock, PencilLine, Plus, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { forgetVariables } from "../lib/variables.js";
 import { relativeTime, workflowPath } from "../lib/workflow.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
 import { Field } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
+import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const NAME_RULE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const reference = (name) => `{{ $env.${name} }}`;
@@ -151,8 +153,12 @@ function UsedBy({ workflows }) {
 
 export default function Variables() {
   const { confirm, toast } = useFeedback();
-  const [params] = useSearchParams();
-  const query = (params.get("q") || "").trim().toLowerCase();
+  const [params, setParams] = useSearchParams();
+  const rawQuery = params.get("q") || "";
+  const query = rawQuery.trim().toLowerCase();
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const phone = usePhone();
+  usePageHeader({ title: "Variables", back: { to: "/settings" } });
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(null);
 
@@ -216,14 +222,29 @@ export default function Variables() {
     <div className="home">
       <div className="home-head">
         <div>
-          <h1>Variables</h1>
-          <p className="home-sub">
-            Keys and settings for workflows, read as <code className="mono">{"{{ $env.NAME }}"}</code>. Encrypted in the database; changes apply on the next run.
-          </p>
+          <h1 className="page-title">Variables</h1>
         </div>
-        <Button variant="primary" icon={Plus} onClick={() => setEditing(true)} disabled={!data?.configured}>
-          New variable
-        </Button>
+        {phone ? (
+          <HeaderActions>
+            <HeaderPlus label="New variable" onClick={() => setEditing(true)} disabled={!data?.configured} />
+          </HeaderActions>
+        ) : (
+          <Button variant="primary" icon={Plus} onClick={() => setEditing(true)} disabled={!data?.configured}>
+            New variable
+          </Button>
+        )}
+      </div>
+
+      <div className="content-toolbar">
+        <TextInput
+          type="search"
+          icon={Search}
+          className="toolbar-search"
+          placeholder="Search variables"
+          aria-label="Search variables"
+          value={rawQuery}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {data && !data.configured && <KeySetup />}

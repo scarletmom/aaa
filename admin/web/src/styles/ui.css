@@ -154,8 +154,8 @@
 .field-box:focus-visible,
 .field-box[data-state="open"] {
   outline: none;
-  border-color: rgb(237 237 237 / 0.28);
-  box-shadow: 0 0 0 3px rgb(237 237 237 / 0.06);
+  border-color: rgb(var(--ink) / 0.28);
+  box-shadow: 0 0 0 3px rgb(var(--ink) / 0.06);
 }
 
 .text-input {
@@ -317,11 +317,11 @@
 }
 
 .menu-item[data-highlighted] {
-  background: rgb(237 237 237 / 0.07);
+  background: rgb(var(--ink) / 0.07);
 }
 
 .menu-item.danger {
-  color: #f07b7f;
+  color: var(--err-text);
 }
 
 .menu-item.danger .menu-icon {
@@ -417,7 +417,7 @@
 }
 
 .checkbox:hover {
-  border-color: rgb(237 237 237 / 0.3);
+  border-color: rgb(var(--ink) / 0.3);
 }
 
 .checkbox[data-state="checked"] {
@@ -521,6 +521,38 @@
   align-items: center;
   justify-content: space-between;
   margin: -4px -8px -4px 0;
+}
+
+.csv-import-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.csv-import-help {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.csv-import-help:hover,
+.csv-import-help[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.csv-import-intro {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  animation: fade-in var(--menu) var(--ease);
 }
 
 .image-drop {

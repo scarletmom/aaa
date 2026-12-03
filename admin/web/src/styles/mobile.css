@@ -1,0 +1,290 @@
+/* ---- Phone: touch-sized controls, like a native app's forms. Loaded last so it wins over the desktop sizes. ---- */
+
+.native-select {
+  position: relative;
+  padding: 0;
+}
+
+.native-select select {
+  width: 100%;
+  height: 100%;
+  padding: 0 40px 0 14px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.native-select .select-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+@media (max-width: 899px) {
+  /* 16px text keeps iOS from zooming into a field when it is focused. */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  input,
+  textarea {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .field-box {
+    min-height: 48px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    border-color: var(--line-strong);
+  }
+
+  .field-box:focus-within,
+  .field-box:focus-visible,
+  .field-box[data-state="open"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .form-field.has-error .field-box {
+    box-shadow: 0 0 0 3px var(--err-soft);
+  }
+
+  .text-input,
+  .number-input,
+  .select-trigger {
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .text-input {
+    padding: 0 14px;
+  }
+
+  .text-input.mono,
+  .text-input .mono,
+  .select-trigger.mono,
+  .number-input input {
+    font-size: 15px;
+  }
+
+  .text-input.with-icon {
+    gap: 10px;
+  }
+
+  .text-area {
+    padding: 12px 14px;
+    font-size: 16px;
+    line-height: 24px;
+    resize: none;
+  }
+
+  .number-input {
+    padding-left: 14px;
+  }
+
+  .number-input button {
+    width: 48px;
+  }
+
+  .select-trigger {
+    padding: 0 12px 0 14px;
+  }
+
+  .native-select {
+    padding: 0;
+  }
+
+  .select-sm {
+    min-height: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+
+  .native-select.select-sm select {
+    padding-left: 12px;
+  }
+
+  /* fields stack, with room to tap between them */
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .form-field {
+    gap: 8px;
+  }
+
+  .form-label {
+    color: var(--text);
+    font-size: 15px;
+  }
+
+  .form-hint,
+  .form-error {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  /* buttons */
+
+  .btn {
+    height: 44px;
+    padding: 0 16px;
+    border-radius: var(--r-lg);
+    font-size: 15px;
+  }
+
+  .btn-sm {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    font-size: 14px;
+  }
+
+  .btn-icon {
+    width: 44px;
+    padding: 0;
+  }
+
+  .btn-sm.btn-icon {
+    width: 36px;
+  }
+
+  /* switches and checkboxes at iOS size */
+
+  .switch-row,
+  .check-row {
+    gap: 12px;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .switch {
+    width: 51px;
+    height: 31px;
+    border-radius: 16px;
+  }
+
+  .switch-thumb {
+    width: 27px;
+    height: 27px;
+    margin-left: 1px;
+  }
+
+  .switch[data-state="checked"] .switch-thumb {
+    transform: translateX(20px);
+  }
+
+  .checkbox {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+
+  .segmented-item,
+  .segmented-md .segmented-item {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  /* menus and pickers: rows big enough for a thumb */
+
+  .menu {
+    padding: 6px;
+    border-radius: var(--r-xl);
+  }
+
+  .menu-item {
+    height: 44px;
+    padding: 0 36px 0 12px;
+    gap: 12px;
+    border-radius: var(--r-md);
+    font-size: 15px;
+  }
+
+  .menu-item.mono {
+    font-size: 14px;
+  }
+
+  /* the edit pages' save bar: full-width buttons, like Reel to post's step footer */
+
+  .save-bar {
+    flex-wrap: wrap;
+  }
+
+  .save-bar > .spacer {
+    display: none;
+  }
+
+  .save-bar .unsaved {
+    flex-basis: 100%;
+  }
+
+  .save-bar > .btn {
+    flex: 1;
+  }
+
+  /* dialogs become sheets that rise from the bottom */
+
+  .dialog:is([role="dialog"], [role="alertdialog"]) {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100% - env(safe-area-inset-top) - 24px);
+    overflow-y: auto;
+    padding: 24px 20px calc(20px + max(env(safe-area-inset-bottom), 12px));
+    transform: none;
+    border-radius: 20px 20px 0 0;
+    overscroll-behavior: contain;
+    animation: sheet-up var(--enter) var(--ease);
+  }
+
+  .dialog:is([role="dialog"], [role="alertdialog"])::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 5px;
+    margin: -12px auto 16px;
+    border-radius: 3px;
+    background: var(--line-strong);
+  }
+
+  .dialog-title {
+    font-size: 18px;
+  }
+
+  .dialog-text {
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .dialog-actions .btn {
+    width: 100%;
+    height: 48px;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}

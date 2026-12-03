@@ -47,7 +47,7 @@
 
 .panel-name:focus {
   background: var(--bg-deep);
-  border-color: rgb(237 237 237 / 0.24);
+  border-color: rgb(var(--ink) / 0.24);
 }
 
 .panel-type {
@@ -228,7 +228,7 @@
 
 .preview.is-bad {
   border-left-color: var(--err);
-  color: #f07b7f;
+  color: var(--err-text);
 }
 
 /* conditions */
@@ -425,7 +425,7 @@
 }
 
 .j-toggle:hover {
-  background: rgb(237 237 237 / 0.03);
+  background: rgb(var(--ink) / 0.03);
 }
 
 .j-chevron {

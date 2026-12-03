@@ -40,7 +40,7 @@ tables (`resources`, `categories`) directly; link-gate still creates and migrate
 never changes those two tables.
 
 Copy `DATABASE_URL` (or the `MYSQL_*` variables) and `MYSQL_CA_CERT` from link-gate's
-`server/.env` into this app's `.env`. Set `SITE_URL` to the videos site for the **View** links (`/watch.html?v=<tag>`). Without a database the two
+`server/.env` into this app's `.env`. Set `SITE_URL` to the videos site for the **Copy link** buttons (`/r/<tag>`), and `BLOGSITE_URL` to the blogsite for the **Visit site** buttons (`/videos/?v=<tag>`). Without a database the two
 sections show a setup notice and Workflows keep working.
 
 - **Content**: posts in `/r` order with views, length, category and visibility. Arrows reorder
@@ -188,7 +188,7 @@ The **Reel to post** page takes an Instagram reel link through five steps: downl
 frame (upload it as the thumbnail and/or search it with FaceDigger), choose a match, create the post,
 then send a Telegram notification. Any step up to Post can be opened from the stepper without finishing
 the ones before it, so a post can be made without a reel (use your own image on Frame, or skip straight
-to Post); Share opens once the post exists. A reel that was never downloaded stays in the browser tab only,
+to Post); Share is open at any step, so a notification can be sent from details filled in by hand. A reel that was never downloaded stays in the browser tab only,
 since **Recent** lists downloaded reels. Each step runs one Pipeline workflow with a fixed id:
 
 | Workflow id       | Input                                                                          | Output step must return                                       |
@@ -197,7 +197,7 @@ since **Recent** lists downloaded reels. Each step runs one Pipeline workflow wi
 | `reel-facedigger` | `image` (a file: `{ data, mimeType, fileName, size }`)                         | `{ cams: { results: [{ url, title, thumbnail, similarity }] }, … }` |
 | `reel-thumbnail`  | `image` (same file shape)                                                      | `{ url }`, the uploaded image                                 |
 | `reel-post`       | `title`, `description`, `realUrl`, `thumbnail`, `category`, `duration`, `postTag` | the created post, with `postTag` (wired to Create Post already) |
-| `reel-notify`     | `videoUrl`, `message`, `linkName`, `linkUrl`, and `video` when the .mp4 is a saved file | anything; a successful run counts as sent              |
+| `reel-notify`     | `mediaUrl` (a video or an image), `message`, `linkName`, `linkUrl`, and `video` when the .mp4 is a saved file | anything; a successful run counts as sent              |
 
 Every reel that is downloaded is saved in the `reel_drafts` table (created on first use) with its progress,
 so it shows under **Recent** on the Reel step and can be continued later from any device. Pasting a link

@@ -3,14 +3,14 @@
   display: grid;
   place-items: center;
   padding: 24px 16px;
-  background: radial-gradient(600px 360px at 50% 30%, rgb(237 237 237 / 0.035), transparent 70%), var(--bg-deep);
+  background: radial-gradient(600px 360px at 50% 30%, rgb(var(--ink) / 0.035), transparent 70%), var(--bg-deep);
 }
 
 .login-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgb(15 15 16 / 0.82);
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
   backdrop-filter: blur(6px);
   animation: fade-in var(--menu) var(--ease);
 }

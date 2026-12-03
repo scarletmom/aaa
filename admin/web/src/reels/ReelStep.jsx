@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ClipboardPaste, Download, History, Link2, SkipForward, X } from "lucide-react";
+import { ArrowRight, ClipboardPaste, Download, History, Link2, X } from "lucide-react";
 import { STAGE_LABELS, failureMessage, findSavedReel, freshReel, mediaRef, normalizeDraft, pickUrl, runReelStep, startSavedReel, timeAgo } from "../lib/reels.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 import { Field } from "../ui/form.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { useElapsed } from "./useElapsed.js";
 import RecentReels from "./RecentReels.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const VIDEO_KEYS = ["url", "mp4", "videoUrl", "video", "file", "result"];
 
@@ -33,6 +34,7 @@ function useSavedMatch(value) {
 
 export default function ReelStep({ draft, update, go, resume, onDeleted }) {
   const { toast } = useFeedback();
+  const phone = usePhone();
   const [url, setUrl] = useState(draft.reelUrl);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -101,6 +103,32 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
     }
   };
 
+  const actions = (
+    <div className={`reel-actions${phone ? " reel-footer" : ""}`}>
+      {loading ? (
+        <>
+          <span className="reel-progress mono" role="status">
+            Downloading… {elapsed}s
+          </span>
+          <Button variant="ghost" icon={X} onClick={() => controller.current?.abort()}>
+            Cancel
+          </Button>
+        </>
+      ) : (
+        <>
+          {sameAsLoaded && (
+            <Button icon={ArrowRight} onClick={() => go("frame")}>
+              Continue with loaded video
+            </Button>
+          )}
+          <Button type="submit" form="reel-start-form" variant="primary" icon={Download} disabled={!value}>
+            {sameAsLoaded ? "Download again" : "Get video"}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
   const looksLikeInstagram = !value || /instagram\.com|instagr\.am/i.test(value);
 
   return (
@@ -110,9 +138,9 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
           <Link2 size={22} strokeWidth={1.5} />
         </span>
         <h2>Paste the reel link</h2>
-        <p className="reel-lead">The download workflow turns it into an .mp4 you can scrub through and pick a frame from.</p>
 
         <form
+          id="reel-start-form"
           className="reel-start-form"
           onSubmit={(e) => {
             e.preventDefault();
@@ -123,7 +151,7 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
             label="Instagram reel URL"
             htmlFor="reelUrl"
             error={error}
-            hint={looksLikeInstagram ? "e.g. https://www.instagram.com/reel/…" : "This isn't an Instagram link. It still runs, if your workflow handles it."}
+            hint={looksLikeInstagram ? undefined : "This isn't an Instagram link. It still runs, if your workflow handles it."}
             actions={
               canPaste && (
                 <Button variant="ghost" size="sm" icon={ClipboardPaste} onClick={paste} disabled={loading}>
@@ -162,36 +190,11 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
             </div>
           )}
 
-          <div className="reel-actions">
-            {loading ? (
-              <>
-                <span className="reel-progress mono" role="status">
-                  Downloading… {elapsed}s
-                </span>
-                <Button variant="ghost" icon={X} onClick={() => controller.current?.abort()}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                {sameAsLoaded ? (
-                  <Button icon={ArrowRight} onClick={() => go("frame")}>
-                    Continue with loaded video
-                  </Button>
-                ) : (
-                  <Button variant="ghost" icon={SkipForward} onClick={() => go("post")}>
-                    Skip to post
-                  </Button>
-                )}
-                <Button type="submit" variant="primary" icon={Download} disabled={!value}>
-                  {sameAsLoaded ? "Download again" : "Get video"}
-                </Button>
-              </>
-            )}
-          </div>
+          {!phone && actions}
         </form>
       </div>
       <RecentReels currentId={draft.id} onOpen={resume} onDeleted={onDeleted} />
+      {phone && actions}
     </div>
   );
 }

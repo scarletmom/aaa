@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Bot, ChevronDown, Monitor, Smartphone, Tablet, UserRound, X } from "lucide-react";
+import { Bot, ChevronDown, Monitor, Search, Smartphone, Tablet, UserRound, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
-import { Button } from "../ui/controls.jsx";
+import { Button, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { PlanBadge } from "../ui/members.jsx";
@@ -165,7 +165,8 @@ function VisitDetails({ visit: v, onPickMember }) {
 export default function Visits() {
   const { toast } = useFeedback();
   const [params, setParams] = useSearchParams();
-  const query = (params.get("q") || "").trim();
+  const rawQuery = params.get("q") || "";
+  const query = rawQuery.trim();
   const user = params.get("user") || "";
   const [site, setSite] = useState("all");
   const [data, setData] = useState(null);
@@ -175,6 +176,18 @@ export default function Visits() {
   const request = useRef(0);
 
   const url = (before) => `/api/visits?${new URLSearchParams({ site, q: query, ...(user ? { user } : {}), ...(before ? { before } : {}) })}`;
+
+  // Keeps the member filter while the search changes.
+  const setQuery = (value) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set("q", value);
+        else next.delete("q");
+        return next;
+      },
+      { replace: true }
+    );
 
   const pickMember = (id) => {
     setOpen(null);
@@ -228,7 +241,6 @@ export default function Visits() {
       <div className="home-head">
         <div>
           <h1>Visits</h1>
-          <p className="home-sub">Page views on the videos and news sites, with the visitor's IP location, ISP and device. Pick a member's name to see all their visits.</p>
         </div>
       </div>
 
@@ -266,6 +278,18 @@ export default function Visits() {
             {item.label}
           </button>
         ))}
+      </div>
+
+      <div className="content-toolbar">
+        <TextInput
+          type="search"
+          icon={Search}
+          className="toolbar-search"
+          placeholder="Search member, IP, place or page"
+          aria-label="Search visits by member, IP, city, country, ISP or page"
+          value={rawQuery}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {data === null ? (

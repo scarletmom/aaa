@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Dialog } from "radix-ui";
-import { ChevronRight, Globe, X } from "lucide-react";
+import { ChevronRight, Globe, Search, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Segmented, TextInput } from "../ui/controls.jsx";
@@ -168,8 +168,10 @@ function PlanDialog({ account, onClose, onSaved }) {
 
 export default function Users() {
   const { toast } = useFeedback();
-  const [params] = useSearchParams();
-  const query = (params.get("q") || "").trim();
+  const [params, setParams] = useSearchParams();
+  const rawQuery = params.get("q") || "";
+  const query = rawQuery.trim();
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
   const [tab, setTab] = useState("all");
   const [data, setData] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
@@ -227,7 +229,6 @@ export default function Users() {
       <div className="home-head">
         <div>
           <h1>Users</h1>
-          <p className="home-sub">Members of the news and videos sites. Open one to change their plan.</p>
         </div>
       </div>
 
@@ -246,6 +247,18 @@ export default function Users() {
             {counts && <span className="content-tab-count mono">{formatCount(item.value === "all" ? counts.total : counts[item.value])}</span>}
           </button>
         ))}
+      </div>
+
+      <div className="content-toolbar">
+        <TextInput
+          type="search"
+          icon={Search}
+          className="toolbar-search"
+          placeholder="Search name or account number"
+          aria-label="Search members by name or account number"
+          value={rawQuery}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {data === null ? (

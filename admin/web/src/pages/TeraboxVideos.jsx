@@ -7,13 +7,14 @@ import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const IMPORT = {
   title: "Import Terabox videos",
   endpoint: "/api/terabox-videos/import",
   uploadsEndpoint: "/api/terabox-videos/thumbnail-uploads",
   noun: "video",
-  example: "id,file_name,thumbnail,duration,views,created_at,url\nabc123,My video.mp4,https://…/thumb.jpg,04:23,1250,2026-11-28 14:30:00,https://www.terabox.com/s/1…",
   intro: (
     <>
       Paste CSV, or choose or drop a file. Columns: <span className="mono">id, file_name, thumbnail, duration, views, created_at, url</span>. The header row is optional.
@@ -63,6 +64,7 @@ function Pager({ page, pages, total, onPage }) {
 }
 
 export default function TeraboxVideos() {
+  const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
   const [params, setParams] = useSearchParams();
@@ -140,22 +142,17 @@ export default function TeraboxVideos() {
       <div className="home-head">
         <div>
           <h1>Terabox videos</h1>
-          <p className="home-sub">
-            {videos ? (
-              <>
-                <span className="mono">{videos.length}</span> {videos.length === 1 ? "video" : "videos"}, <span className="mono">{published}</span> public. A video
-                shows on the Terabox Videos page once it has a Terabox URL.
-              </>
-            ) : (
-              "Videos for the Terabox Videos page"
-            )}
-          </p>
         </div>
-        {!setupNeeded && (
-          <Button variant="primary" icon={FileUp} onClick={() => setImportOpen(true)}>
-            Import CSV
-          </Button>
-        )}
+        {!setupNeeded &&
+          (phone ? (
+            <HeaderActions>
+              <HeaderPlus label="Import CSV" onClick={() => setImportOpen(true)} />
+            </HeaderActions>
+          ) : (
+            <Button variant="primary" icon={FileUp} onClick={() => setImportOpen(true)}>
+              Import CSV
+            </Button>
+          ))}
       </div>
 
       {videos && videos.length > 0 && (

@@ -1,5 +1,6 @@
 import { Checkbox as RCheckbox, Select as RSelect, Switch as RSwitch, ToggleGroup, Tooltip } from "radix-ui";
 import { Check, ChevronDown, LoaderCircle, Minus, Plus } from "lucide-react";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const cx = (...names) => names.filter(Boolean).join(" ");
 
@@ -50,8 +51,33 @@ function normalize(options) {
   return options.map((option) => (typeof option === "string" ? { value: option, label: option } : option));
 }
 
+// On phones a plain <select>, so the system's own picker opens instead of a small floating menu.
+function NativeSelect({ value, onChange, items, size, mono, className, placeholder, ...rest }) {
+  return (
+    <div className={cx("field-box", "select-trigger", "native-select", `select-${size}`, mono && "mono", className)}>
+      <select value={value ?? ""} onChange={(e) => onChange(e.target.value)} {...rest}>
+        {!items.some((item) => item.value === value) && (
+          <option value="" disabled>
+            {placeholder || "Choose…"}
+          </option>
+        )}
+        {items.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.hint ? `${item.label} · ${item.hint}` : item.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={16} strokeWidth={1.75} className="select-chevron" aria-hidden="true" />
+    </div>
+  );
+}
+
 export function Select({ value, onChange, options, size = "md", mono = false, className, placeholder, ...rest }) {
   const items = normalize(options);
+  const phone = usePhone();
+  if (phone && items.every((item) => typeof item.label === "string")) {
+    return <NativeSelect {...{ value, onChange, items, size, mono, className, placeholder }} {...rest} />;
+  }
   return (
     <RSelect.Root value={value} onValueChange={onChange}>
       <RSelect.Trigger className={cx("field-box", "select-trigger", `select-${size}`, mono && "mono", className)} {...rest}>
@@ -105,11 +131,13 @@ export function Checkbox({ checked, onChange, label, ...rest }) {
 }
 
 export function TextInput({ className, mono = false, icon: Icon, ...rest }) {
-  if (!Icon) return <input className={cx("field-box", "text-input", mono && "mono", className)} spellCheck={false} {...rest} />;
+  // Mono fields hold URLs, keys and tags, which the phone keyboard shouldn't capitalise or "correct".
+  const literal = mono ? { autoCapitalize: "none", autoCorrect: "off" } : {};
+  if (!Icon) return <input className={cx("field-box", "text-input", mono && "mono", className)} spellCheck={false} {...literal} {...rest} />;
   return (
     <div className={cx("field-box", "text-input", "with-icon", className)}>
       <Icon size={16} strokeWidth={1.5} />
-      <input className={mono ? "mono" : undefined} spellCheck={false} {...rest} />
+      <input className={mono ? "mono" : undefined} spellCheck={false} {...literal} {...rest} />
     </div>
   );
 }

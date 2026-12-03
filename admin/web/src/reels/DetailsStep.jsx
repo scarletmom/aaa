@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ImageOff, SearchX } from "lucide-react";
-import { formatClock } from "../lib/reels.js";
+import { ArrowRight, Check, ChevronDown, ImageOff, SearchX } from "lucide-react";
 import { Button } from "../ui/controls.jsx";
 
 const PAGE_SIZE = 24;
@@ -44,7 +43,7 @@ function MatchCard({ match, chosen, onChoose }) {
   );
 }
 
-export default function DetailsStep({ draft, update, go, back }) {
+export default function DetailsStep({ draft, update, go }) {
   const searched = Boolean(draft.matches);
   const groups = draft.matches || [];
   const total = groups.reduce((sum, group) => sum + group.results.length, 0);
@@ -74,11 +73,9 @@ export default function DetailsStep({ draft, update, go, back }) {
             {searched ? `${total} ${total === 1 ? "match" : "matches"}` : "No search yet"}
             {groups.length > 0 && <span className="muted"> across {groups.length} {groups.length === 1 ? "source" : "sources"}</span>}
           </h2>
-          <p className="reel-lead">
-            {!searched
-              ? "Search a frame or your own image on Frame to see matches here, or go on and fill in the post yourself."
-              : `${draft.searchedTime != null ? `Searched the frame at ${formatClock(draft.searchedTime)}.` : "Searched your image."} Open a thumbnail to check it, then pick the one to post.`}
-          </p>
+          {!searched && (
+            <p className="reel-lead">Search a frame or your own image on Frame to see matches here, or go on and fill in the post yourself.</p>
+          )}
           <div className="reel-summary-facts">
             <span className={`reel-fact${draft.form.thumbnail ? " is-ok" : ""}`}>
               {draft.form.thumbnail ? <Check size={14} strokeWidth={2} /> : null}
@@ -126,9 +123,6 @@ export default function DetailsStep({ draft, update, go, back }) {
       )}
 
       <div className="reel-actions reel-footer">
-        <Button variant="ghost" icon={ArrowLeft} onClick={back}>
-          Back to frames
-        </Button>
         <div className="spacer" />
         <Button variant="primary" onClick={() => go("post")}>
           Next

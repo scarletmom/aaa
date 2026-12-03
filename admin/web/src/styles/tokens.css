@@ -1,11 +1,14 @@
 :root {
+  /* The text colour as bare RGB, so lines and hovers can use it at any opacity in either theme. */
+  --ink: 237 237 237;
+  --err-text: #f07b7f;
   --bg-deep: #0f0f10;
   --bg: #141415;
   --surface: #19191b;
   --raised: #202022;
   --raised-2: #28282b;
-  --line: rgb(237 237 237 / 0.08);
-  --line-strong: rgb(237 237 237 / 0.14);
+  --line: rgb(var(--ink) / 0.08);
+  --line-strong: rgb(var(--ink) / 0.14);
   --text: #ededed;
   --text-2: #a1a1a6;
   --text-3: #85858b;
@@ -43,4 +46,44 @@
   --float: 0 12px 32px rgb(0 0 0 / 0.45), 0 0 0 1px var(--line);
 
   color-scheme: dark;
+}
+
+/* Light theme: the same roles with light surfaces. Chosen in Settings; dark stays the default. */
+:root[data-theme="light"] {
+  --ink: 24 24 27;
+  --err-text: #c9363c;
+  --bg-deep: #f3f3f5;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --raised: #efeff2;
+  --raised-2: #e4e4e8;
+  --text: #18181b;
+  --text-2: #52525b;
+  --text-3: #6e6e78;
+
+  --accent: #f0533e;
+  --accent-hover: #e0432f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(240 83 62 / 0.12);
+  --ok: #1f9d63;
+  --err: #dc3d43;
+  --err-soft: rgb(220 61 67 / 0.1);
+  --expr: #a86512;
+  --expr-soft: rgb(168 101 18 / 0.08);
+  --expr-line: rgb(168 101 18 / 0.28);
+
+  --json-key: #2f5f9e;
+  --json-str: #3f7d34;
+  --json-num: #a86512;
+  --json-bool: #8f3f80;
+
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --float: 0 12px 32px rgb(0 0 0 / 0.14), 0 0 0 1px var(--line);
+
+  color-scheme: light;
+}
+
+/* The switch knob is the text colour in dark; on light surfaces it stays white, like iOS. */
+:root[data-theme="light"] .switch-thumb {
+  background: #fff;
 }

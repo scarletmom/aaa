@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ChevronDown, ChevronUp, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
-import { duplicatePath, formatCount, formatDate, loadSite, postPath, publicPostUrl } from "../lib/content.js";
+import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const TABS = [
   { value: "all", label: "All" },
@@ -18,8 +20,6 @@ const IMPORT = {
   endpoint: "/api/posts/import",
   uploadsEndpoint: "/api/posts/thumbnail-uploads",
   noun: "post",
-  example:
-    "title,description,real_url,thumbnail,category,duration,views,created_at,post_tag,real_url_type,run_workflow,enabled\nMy video,What it's about,https://…/video.m3u8,https://…/thumb.jpg,Movies,12:34,1250,2026-11-28 14:30:00,,player,no,yes",
   intro: (
     <>
       Paste CSV, or choose or drop a file. Columns:{" "}
@@ -59,6 +59,7 @@ function Stat({ label, value, note }) {
 }
 
 export default function Content() {
+  const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
 
@@ -203,16 +204,28 @@ export default function Content() {
       <div className="home-head">
         <div>
           <h1>Content</h1>
-          <p className="home-sub">Posts on your website, in the order /r shows them</p>
         </div>
-        <div className="home-head-actions">
-          <Button icon={FileUp} onClick={() => setImportOpen(true)}>
-            Import CSV
-          </Button>
-          <Button variant="primary" icon={Plus} onClick={() => navigate("/content/new")}>
-            New post
-          </Button>
-        </div>
+        {phone ? (
+          <HeaderActions>
+            <Menu
+              trigger={<HeaderPlus label="Add" />}
+              items={[
+                { label: "New post", icon: Plus, onSelect: () => navigate("/content/new") },
+                { label: "Import CSV", icon: FileUp, onSelect: () => setImportOpen(true) },
+                { label: "New category", icon: Tags, onSelect: () => navigate("/categories/new") },
+              ]}
+            />
+          </HeaderActions>
+        ) : (
+          <div className="home-head-actions">
+            <Button icon={FileUp} onClick={() => setImportOpen(true)}>
+              Import CSV
+            </Button>
+            <Button variant="primary" icon={Plus} onClick={() => navigate("/content/new")}>
+              New post
+            </Button>
+          </div>
+        )}
       </div>
 
       {posts && (
@@ -253,7 +266,6 @@ export default function Content() {
             ...categories.map(([id, name]) => ({ value: String(id), label: name })),
           ]}
         />
-        {!canReorder && posts?.length > 1 && <span className="toolbar-note">Clear filters and search to reorder</span>}
         <div className="spacer" />
         <Tip label="Off keeps the list light on mobile data">
           <span>
@@ -291,6 +303,7 @@ export default function Content() {
           {visible.map((post) => {
             const index = posts.indexOf(post);
             const url = publicPostUrl(site.siteUrl, post.postTag);
+            const blogUrl = blogsitePostUrl(site.blogsiteUrl, post.postTag);
             const open = () => navigate(postPath(post.postTag));
             return (
               <div key={post.postTag} className={`post-row${post.enabled ? "" : " is-off"}`} role="row">
@@ -315,33 +328,22 @@ export default function Content() {
                       {post.title}
                     </button>
                     <span className="post-desc">{post.description}</span>
-                    <span className="post-tag mono">?v={post.postTag}</span>
-                    <span className="post-actions">
-                      <Tip label="Details">
-                        <button type="button" className="row-icon" aria-label="Edit details" onClick={open}>
-                          <PencilLine size={16} strokeWidth={1.5} />
-                        </button>
-                      </Tip>
-                      {url && (
-                        <Tip label="Copy video link">
-                          <button type="button" className="row-icon" aria-label="Copy video link" onClick={() => copyLink(url)}>
-                            <Copy size={16} strokeWidth={1.5} />
+                    {(url || blogUrl) && (
+                      <span className="post-actions">
+                        {url && (
+                          <button type="button" className="row-chip" onClick={() => copyLink(url)}>
+                            <Copy size={14} strokeWidth={1.75} />
+                            Copy link
                           </button>
-                        </Tip>
-                      )}
-                      {url && (
-                        <Tip label="View on site">
-                          <a className="row-icon" href={url} target="_blank" rel="noopener noreferrer" aria-label="View on site">
-                            <ExternalLink size={16} strokeWidth={1.5} />
+                        )}
+                        {blogUrl && (
+                          <a className="row-chip" href={blogUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink size={14} strokeWidth={1.75} />
+                            Visit site
                           </a>
-                        </Tip>
-                      )}
-                      <Tip label={post.enabled ? "Disable" : "Enable"}>
-                        <button type="button" className="row-icon" aria-label={post.enabled ? "Disable" : "Enable"} onClick={() => setEnabled(post, !post.enabled)}>
-                          {post.enabled ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
-                        </button>
-                      </Tip>
-                    </span>
+                        )}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="col-visibility">
@@ -367,8 +369,8 @@ export default function Content() {
                       { label: "Edit details", icon: PencilLine, onSelect: open },
                       { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(post.postTag)) },
                       { label: "Visit final URL", icon: SquareArrowOutUpRight, onSelect: () => visit(post) },
+                      blogUrl && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(blogUrl, "_blank", "noopener") },
                       url && { label: "Copy video link", icon: Copy, onSelect: () => copyLink(url) },
-                      url && { label: "View on site", icon: ExternalLink, onSelect: () => window.open(url, "_blank", "noopener") },
                       { label: post.enabled ? "Disable" : "Enable", icon: post.enabled ? EyeOff : Eye, onSelect: () => setEnabled(post, !post.enabled) },
                       "separator",
                       { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(post) },

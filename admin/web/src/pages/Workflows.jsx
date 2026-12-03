@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Copy, Ellipsis, Lock, PencilLine, Plus, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, Lock, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { USAGES, createWorkflow, iconFor, relativeTime, usageOf, workflowPath } from "../lib/workflow.js";
-import { Button, Switch, Tip } from "../ui/controls.jsx";
+import { Button, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
+import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
+import { usePhone } from "../lib/useMediaQuery.js";
 
 const MAX_STEPS = 7;
 const TABS = [
@@ -68,10 +70,12 @@ function LastRun({ run }) {
 }
 
 export default function Workflows() {
+  const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const query = params.get("q") || "";
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
   const [workflows, setWorkflows] = useState(null);
   const [filter, setFilter] = useState("all");
   const [creating, setCreating] = useState(false);
@@ -146,7 +150,6 @@ export default function Workflows() {
     }
   };
 
-  const activeCount = workflows?.filter((w) => w.active).length ?? 0;
   const counts = Object.fromEntries(TABS.map((tab) => [tab.value, (workflows || []).filter((w) => inTab(w, tab.value)).length]));
   const open = (row) => navigate(workflowPath(row.id));
 
@@ -155,15 +158,16 @@ export default function Workflows() {
       <div className="home-head">
         <div>
           <h1>Workflows</h1>
-          {workflows && (
-            <p className="home-sub">
-              <span className="mono">{activeCount}</span> of <span className="mono">{workflows.length}</span> answering on /hook and /resolve
-            </p>
-          )}
         </div>
-        <Button variant="primary" icon={Plus} onClick={create} loading={creating}>
-          New workflow
-        </Button>
+        {phone ? (
+          <HeaderActions>
+            <HeaderPlus label="New workflow" onClick={create} disabled={creating} />
+          </HeaderActions>
+        ) : (
+          <Button variant="primary" icon={Plus} onClick={create} loading={creating}>
+            New workflow
+          </Button>
+        )}
       </div>
 
       <div className="content-tabs" role="tablist" aria-label="Filter workflows">
@@ -173,6 +177,18 @@ export default function Workflows() {
             {workflows && <span className="content-tab-count mono">{counts[tab.value]}</span>}
           </button>
         ))}
+      </div>
+
+      <div className="content-toolbar">
+        <TextInput
+          type="search"
+          icon={Search}
+          className="toolbar-search"
+          placeholder="Search workflows"
+          aria-label="Search workflows"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
         {workflows === null ? (

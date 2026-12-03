@@ -43,11 +43,11 @@ export function normalizeDraft(saved) {
   return { ...EMPTY_DRAFT, ...saved, thumbnails, form: { ...EMPTY_FORM, ...saved.form } };
 }
 
-// Every step before Share is open, so a post can be made without a reel, a frame or a search.
+// Every step is open, so a post can be made without a reel, a frame or a search, and Share can notify without a post.
 // Once the post exists, the earlier steps are closed so it can't be created twice.
 export function reachableSteps(draft) {
   if (draft.post) return ["share"];
-  return STEPS.map((s) => s.key).filter((key) => key !== "share");
+  return STEPS.map((s) => s.key);
 }
 
 export const hasProgress = (draft) =>

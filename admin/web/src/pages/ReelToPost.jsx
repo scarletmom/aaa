@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Check, Ellipsis, Plus, RotateCcw, Workflow, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Ellipsis, Plus, RotateCcw, Workflow, TriangleAlert } from "lucide-react";
 import { EMPTY_DRAFT as EMPTY, STEPS, failureMessage, hasProgress, loadReelSetup, loadSavedReel, normalizeDraft, reachableSteps, resumeStep, withoutTransient } from "../lib/reels.js";
 import { workflowPath } from "../lib/workflow.js";
-import { Button } from "../ui/controls.jsx";
+import { Button, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import ReelStep from "../reels/ReelStep.jsx";
 import FrameStep from "../reels/FrameStep.jsx";
@@ -11,6 +11,7 @@ import DetailsStep from "../reels/DetailsStep.jsx";
 import PostStep from "../reels/PostStep.jsx";
 import ShareStep from "../reels/ShareStep.jsx";
 import { useReelSync } from "../reels/useReelSync.js";
+import { HeaderActions, usePageHeader } from "../layout/headerBack.jsx";
 
 // This tab's copy of the draft, so a refresh is instant; a saved reel is then refreshed from the database.
 const DRAFT_KEY = "studio:reel-draft";
@@ -41,7 +42,8 @@ function Stepper({ current, open, onGo }) {
     <nav className="reel-stepper" aria-label="Steps">
       <ol>
         {STEPS.map((step, i) => {
-          const done = i < index;
+          // Share is open before a post exists, so the steps before it aren't necessarily done.
+          const done = i < index && !(current === "share" && open.length > 1);
           const enabled = open.includes(step.key) && step.key !== current;
           return (
             <li key={step.key} className={`reel-stepper-item${i === index ? " is-current" : ""}${done ? " is-done" : ""}`}>
@@ -80,6 +82,8 @@ export default function ReelToPost() {
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState(readDraft);
   const [setup, setSetup] = useState(null);
+  // A step that is busy (finding details, saving) holds Back until it is done.
+  const [backLocked, setBackLocked] = useState(false);
 
   useEffect(() => {
     loadReelSetup()
@@ -111,7 +115,7 @@ export default function ReelToPost() {
 
   const open = useMemo(() => reachableSteps(draft), [draft]);
   const wanted = params.get("step") || "reel";
-  const step = open.includes(wanted) ? wanted : open[open.length - 1];
+  const step = open.includes(wanted) ? wanted : draft.post ? "share" : "reel";
 
   useEffect(() => {
     if (step !== wanted) setParams(step === "reel" ? {} : { step }, { replace: true });
@@ -141,38 +145,49 @@ export default function ReelToPost() {
   };
 
   const missing = setup ? Object.values(setup).filter((s) => !s.exists) : [];
-  const shared = { draft, update, go, back: () => go(previous(step)) };
+  const backTo = step === "reel" ? null : STEPS.find((s) => s.key === previous(step));
+  const shared = { draft, update, go, lockBack: setBackLocked };
+  usePageHeader({ title: "Reel to post", back: backTo && { onClick: () => go(backTo.key), disabled: backLocked } });
   const onDeleted = (id) => id === draft.id && reset();
 
   return (
     <div className="home reel-page">
       <div className="home-head reel-head">
-        <div>
-          <h1>Reel to post</h1>
+        {backTo && (
+          <Tip label={`Back to ${backTo.label}`}>
+            <button type="button" className="icon-btn reel-back page-back" aria-label={`Back to ${backTo.label}`} disabled={backLocked} onClick={() => go(backTo.key)}>
+              <ArrowLeft size={20} strokeWidth={1.75} />
+            </button>
+          </Tip>
+        )}
+        <div className="reel-title">
+          <h1 className="page-title">Reel to post</h1>
           <p className="home-sub">Turn an Instagram reel into a post, then share it on Telegram</p>
         </div>
-        <div className="reel-head-actions">
-          {draft.id && draft.video ? (
-            <Button variant="ghost" icon={Plus} onClick={reset}>
-              New reel
-            </Button>
-          ) : (
-            hasProgress(draft) &&
-            !draft.post && (
-              <Button variant="ghost" icon={RotateCcw} onClick={startOver}>
-                Start over
+        <HeaderActions>
+          <div className="reel-head-actions">
+            {draft.id && draft.video ? (
+              <Button variant="ghost" icon={Plus} onClick={reset}>
+                New reel
               </Button>
-            )
-          )}
-          {setup && (
-            <Menu
-              trigger={<Button variant="ghost" icon={Ellipsis} aria-label="Workflows used here" />}
-              items={Object.values(setup)
-                .filter((s) => s.exists)
-                .map((s) => ({ label: s.name, icon: Workflow, onSelect: () => navigate(workflowPath(s.id)) }))}
-            />
-          )}
-        </div>
+            ) : (
+              hasProgress(draft) &&
+              !draft.post && (
+                <Button variant="ghost" icon={RotateCcw} onClick={startOver}>
+                  Start over
+                </Button>
+              )
+            )}
+            {setup && (
+              <Menu
+                trigger={<Button variant="ghost" icon={Ellipsis} aria-label="Workflows used here" />}
+                items={Object.values(setup)
+                  .filter((s) => s.exists)
+                  .map((s) => ({ label: s.name, icon: Workflow, onSelect: () => navigate(workflowPath(s.id)) }))}
+              />
+            )}
+          </div>
+        </HeaderActions>
       </div>
 
       {missing.length > 0 && <SetupBanner missing={missing} />}

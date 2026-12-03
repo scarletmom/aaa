@@ -46,6 +46,7 @@ export default function RecentReels({ currentId, onOpen, onDeleted }) {
   };
 
   if (unavailable) return <p className="reel-recent-note">{unavailable}</p>;
+  if (items?.length === 0) return null;
 
   return (
     <section className="reel-recent" aria-labelledby="reel-recent-title">
@@ -54,8 +55,6 @@ export default function RecentReels({ currentId, onOpen, onDeleted }) {
         <p className="reel-recent-note">
           <LoaderCircle className="spin" size={14} strokeWidth={1.75} /> Loading…
         </p>
-      ) : items.length === 0 ? (
-        <p className="reel-recent-note">Reels you download show up here, so you can pick them up later on any device.</p>
       ) : (
         <ul className="reel-recent-list">
           {items.map((item) => (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
-import { FileUp, X } from "lucide-react";
+import { CircleHelp, FileUp, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Button } from "./controls.jsx";
 import { TextArea } from "./form.jsx";
@@ -11,7 +11,7 @@ const UPLOAD_POLL_MS = 2000;
 
 /**
  * Imports rows from pasted or dropped CSV through `config.endpoint`, then follows the background thumbnail
- * uploads at `config.uploadsEndpoint`. `config` also gives the dialog's title, intro, example and row noun.
+ * uploads at `config.uploadsEndpoint`. `config` also gives the dialog's title, intro and row noun.
  */
 export default function CsvImportDialog({ open, onOpenChange, onImported, config }) {
   return (
@@ -30,6 +30,7 @@ function ImportContent({ config, onClose, onImported }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const fileInput = useRef(null);
 
   const readFile = async (file) => {
@@ -78,7 +79,21 @@ function ImportContent({ config, onClose, onImported }) {
       {...dragProps}
     >
       <div className="image-upload-head">
-        <Dialog.Title className="dialog-title">{config.title}</Dialog.Title>
+        <div className="csv-import-title">
+          <Dialog.Title className="dialog-title">{config.title}</Dialog.Title>
+          {!result && (
+            <button
+              type="button"
+              className="csv-import-help"
+              aria-label="How the import works"
+              aria-expanded={helpOpen}
+              aria-controls="csv-import-intro"
+              onClick={() => setHelpOpen((open) => !open)}
+            >
+              <CircleHelp size={18} strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
         <Dialog.Close asChild>
           <Button variant="ghost" size="sm" icon={X} aria-label="Close" disabled={busy} />
         </Dialog.Close>
@@ -88,7 +103,11 @@ function ImportContent({ config, onClose, onImported }) {
         <ImportResult result={result} config={config} />
       ) : (
         <>
-          <p className="dialog-text">{config.intro}</p>
+          {helpOpen && (
+            <p id="csv-import-intro" className="dialog-text csv-import-intro">
+              {config.intro}
+            </p>
+          )}
           <input
             ref={fileInput}
             type="file"
@@ -105,7 +124,7 @@ function ImportContent({ config, onClose, onImported }) {
             value={csv}
             rows={10}
             spellCheck={false}
-            placeholder={config.example}
+            placeholder="Add CSV here"
             aria-label="CSV"
             onChange={(e) => {
               setCsv(e.target.value);
