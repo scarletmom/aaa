@@ -28,7 +28,13 @@ export function Thumb({ src, duration, show = true, size = "md" }) {
   const length = typeof duration === "string" ? duration : formatDuration(duration);
   return (
     <span className={`thumb thumb-${size}`}>
-      {show && src && !failed && <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
+      {show && src && !failed && (
+        <>
+          {/* Same URL as below, so one download: a blurred fill behind an uncropped image of any shape. */}
+          <img className="thumb-fill" src={src} alt="" aria-hidden="true" loading="lazy" referrerPolicy="no-referrer" />
+          <img className="thumb-img" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+        </>
+      )}
       {length && <span className="thumb-duration mono">{length}</span>}
     </span>
   );

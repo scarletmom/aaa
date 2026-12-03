@@ -280,9 +280,21 @@
 }
 
 .thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.thumb-img {
+  object-fit: contain;
+}
+
+.thumb-fill {
   object-fit: cover;
+  filter: blur(10px);
+  opacity: 0.6;
+  transform: scale(1.15);
 }
 
 .thumb-duration {
