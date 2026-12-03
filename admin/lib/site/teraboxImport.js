@@ -73,7 +73,7 @@ function duplicateReason(video, inFile, taken) {
 /**
  * Adds a row to terabox_videos for each CSV record (id, file_name, thumbnail, duration, views, created_at, url).
  * The header row is optional; without one the columns are read in that order.
- * Thumbnails are then uploaded to our image host in the background and the rows switched to the hosted URLs.
+ * Thumbnail URLs are stored as given; they are not re-hosted on our image host.
  */
 async function importCsv(csv) {
   const { rows, cell } = readCsv(csv, { fields: FIELDS, headerNames: HEADER_NAMES, required: ["key", "title"], noun: "video" });
@@ -95,8 +95,7 @@ async function importCsv(csv) {
   }
 
   const added = videos.length ? await teraboxVideos.insertMany(videos) : 0;
-  const thumbnails = added ? thumbnailUploads.enqueue(videos.map(({ key, thumbnail }) => ({ id: key, thumbnail }))) : 0;
-  return { added, skipped, raced: videos.length - added, thumbnails };
+  return { added, skipped, raced: videos.length - added, thumbnails: 0 };
 }
 
 module.exports = { importCsv, thumbnailUploads };
