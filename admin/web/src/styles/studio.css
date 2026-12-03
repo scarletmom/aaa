@@ -300,8 +300,7 @@
    height that reliably matches the display, and the page then never rubber-bands as a whole. */
 .studio[data-sidebar="phone"] {
   --header-h: 48px;
-  /* Some iPhone views report no bottom inset, and the home bar would then cover the tab labels. */
-  --tabbar-gap: max(env(safe-area-inset-bottom), 14px);
+  --tabbar-gap: env(safe-area-inset-bottom);
 
   position: fixed;
   inset: 0;

@@ -73,9 +73,8 @@ const router = createBrowserRouter(
 
 applyTheme();
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-}
+// Phones that installed the old offline worker drop it, so they always load the latest build.
+navigator.serviceWorker?.getRegistrations().then((registrations) => registrations.forEach((registration) => registration.unregister()));
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
