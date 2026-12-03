@@ -38,7 +38,7 @@ export function FittedThumb({ src }: { src: string }) {
 export function Thumb({ video, className }: { video: CatalogVideo; className?: string }) {
   return (
     <span className={cn('relative block aspect-video overflow-hidden rounded-xl bg-img', className)}>
-      <FittedThumb src={video.poster} />
+      <FittedThumb src={video.thumb} />
       <span className="absolute right-2 bottom-2"><Badge video={video} /></span>
     </span>
   );

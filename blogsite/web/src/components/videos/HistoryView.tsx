@@ -47,7 +47,7 @@ const itemId = (item: { kind: HistoryKind; key: string }) => `${item.kind}:${ite
 
 function HistoryRow({ item, onPlayTerabox, onRemove }: { item: HistoryItem; onPlayTerabox: () => void; onRemove: () => void }) {
   const title = item.video?.title ?? item.terabox?.title ?? '';
-  const poster = item.video?.poster ?? item.terabox?.thumbnail ?? '';
+  const poster = item.video?.thumb ?? (item.terabox?.thumbnailSmall || item.terabox?.thumbnail) ?? '';
   const duration = item.video?.duration ?? item.terabox?.duration ?? '';
   const source = item.kind === 'terabox' ? 'Terabox' : item.video?.channel;
   const watched = [item.count > 1 ? `Watched ${item.count} times` : 'Watched', timeAgo(item.watchedAt)].join(' · ');

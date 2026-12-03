@@ -30,8 +30,11 @@ const STEPS = {
     name: "Reel · Upload thumbnail",
     fields: [{ key: "image", value: "", required: true }],
     testInput: { image: "https://example.com/frame.jpg" },
-    returns: "{ url } where url is the uploaded .jpg/.png",
-    output: [{ key: "url", value: "{{ $json.url }}" }],
+    returns: "{ url, thumbnailUrl } where url is the uploaded full-size .jpg/.png and thumbnailUrl a small copy (about 480 px wide) for lists",
+    output: [
+      { key: "url", value: "{{ $json.url }}" },
+      { key: "thumbnailUrl", value: "{{ $json.thumbnailUrl }}" },
+    ],
   },
   post: {
     id: "reel-post",

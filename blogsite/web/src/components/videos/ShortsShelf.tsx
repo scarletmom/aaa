@@ -12,7 +12,7 @@ function ShortCard({ video }: { video: CatalogVideo }) {
   return (
     <Link href={shortUrl(video.id)} className="group block w-[168px] flex-none snap-start sm:w-[196px]">
       <span className="relative block aspect-[9/16] overflow-hidden rounded-xl bg-img">
-        <FittedThumb src={video.poster} />
+        <FittedThumb src={video.thumb} />
         {video.duration && (
           <span className="absolute right-2 bottom-2 rounded-[5px] bg-black/80 px-1.5 py-px text-[12px] font-semibold text-white tabular-nums">{video.duration}</span>
         )}

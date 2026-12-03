@@ -23,6 +23,7 @@ const reels = require("./lib/reels");
 const terabox = require("./lib/terabox");
 const reelDrafts = require("./lib/reelDrafts");
 const siteDb = require("./lib/site/db");
+const thumbnailSizes = require("./lib/site/thumbnailSizes");
 const variables = require("./lib/variables");
 
 const lockReason = (id) => reels.lockReason(id) || terabox.lockReason(id);
@@ -402,10 +403,12 @@ app.post("/api/reels/run/:step", async (req, res) => {
       workflow: workflow.name,
       executionId: execution.id,
     });
-  res.json({
-    executionId: execution.id,
-    result: responseValue(execution.response),
-  });
+  const result = responseValue(execution.response);
+  if (step === reels.STEPS.thumbnail) {
+    const { full, small } = thumbnailSizes.urlsOf(result);
+    await thumbnailSizes.rememberQuietly(full, small);
+  }
+  res.json({ executionId: execution.id, result });
 });
 
 const PASSED_VIDEO_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges", "last-modified", "etag"];

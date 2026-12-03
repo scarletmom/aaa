@@ -1,4 +1,5 @@
 const { getPool } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 const PAGE_SIZE = 40;
 const MAX_PAGE_SIZE = 100;
@@ -46,6 +47,7 @@ async function createTable() {
       if (err.code !== "ER_DUP_FIELDNAME") throw err;
     });
   await getPool().query(CREATE_TERABOX_VIDEO_VIEWS);
+  await thumbnailSizes.ensureTable();
 }
 
 let tableReady = null;
@@ -66,6 +68,7 @@ function toVideo(row) {
     title: row.title,
     teraboxUrl: row.terabox_url,
     thumbnail: row.thumbnail || "",
+    thumbnailSmall: row.thumbnail_small || "",
     duration: row.duration || "",
     views: Number(row.views) || 0,
     createdAt: row.created_at,
@@ -99,8 +102,8 @@ async function pageOf({ page, pageSize, q, sort } = {}) {
   const pages = Math.max(Math.ceil(Number(total) / size), 1);
   const current = Math.min(Math.max(Math.floor(Number(page)) || 1, 1), pages);
   const [rows] = await getPool().query(
-    `SELECT v.video_key, v.title, v.terabox_url, v.thumbnail, v.duration, v.views, v.created_at
-     FROM terabox_videos AS v ${join}
+    `SELECT v.video_key, v.title, v.terabox_url, v.thumbnail, v.duration, v.views, v.created_at, ${thumbnailSizes.smallColumn()}
+     FROM terabox_videos AS v ${join} ${thumbnailSizes.join("v.thumbnail")}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
     [...params, size, (current - 1) * size]
   );
@@ -129,7 +132,8 @@ async function byKeys(keys) {
   if (!wanted.length) return new Map();
   await ensureTable();
   const [rows] = await getPool().query(
-    `SELECT video_key, title, terabox_url, thumbnail, duration, views, created_at FROM terabox_videos WHERE video_key IN (?) AND ${IS_PUBLIC}`,
+    `SELECT v.video_key, v.title, v.terabox_url, v.thumbnail, v.duration, v.views, v.created_at, ${thumbnailSizes.smallColumn()}
+     FROM terabox_videos AS v ${thumbnailSizes.join("v.thumbnail")} WHERE v.video_key IN (?) AND ${IS_PUBLIC}`,
     [wanted]
   );
   return new Map(rows.map((row) => [row.video_key, toVideo(row)]));

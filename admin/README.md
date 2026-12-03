@@ -195,9 +195,14 @@ since **Recent** lists downloaded reels. Each step runs one Pipeline workflow wi
 | ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
 | `reel-download`   | `url`                                                                          | `{ url }`, the .mp4 (a Save File result works too)            |
 | `reel-facedigger` | `image` (a file: `{ data, mimeType, fileName, size }`)                         | `{ cams: { results: [{ url, title, thumbnail, similarity }] }, … }` |
-| `reel-thumbnail`  | `image` (same file shape)                                                      | `{ url }`, the uploaded image                                 |
+| `reel-thumbnail`  | `image` (same file shape)                                                      | `{ url, thumbnailUrl }`: the uploaded full-size image and a small copy (about 480 px wide). `thumbnailUrl` is optional; see below |
 | `reel-post`       | `title`, `description`, `realUrl`, `thumbnail`, `category`, `duration`, `postTag` | the created post, with `postTag` (wired to Create Post already) |
 | `reel-notify`     | `mediaUrl` (a video or an image), `message`, `linkName`, `linkUrl`, and `video` when the .mp4 is a saved file | anything; a successful run counts as sent              |
+
+Each `{ url, thumbnailUrl }` pair is saved in `thumbnail_sizes`, keyed by the full URL. The API server joins on it,
+so wherever that URL is a thumbnail (posts, shorts, Terabox videos, from here, the post editor or a CSV import)
+the sites' cards and lists load the small copy and the watch page keeps the full one. Thumbnails with no small
+copy show the full image, as before.
 
 Every reel that is downloaded is saved in the `reel_drafts` table (created on first use) with its progress,
 so it shows under **Recent** on the Reel step and can be continued later from any device. Pasting a link

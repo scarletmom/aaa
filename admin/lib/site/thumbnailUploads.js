@@ -3,25 +3,13 @@ const reels = require("../reels");
 const { runWorkflow } = require("../engine");
 const { responseValue } = require("../nodes");
 const { loadFile } = require("../files");
+const thumbnailSizes = require("./thumbnailSizes");
 
 // Imported thumbnails are re-hosted through the same "Upload thumbnail" workflow Reel to post uses.
 const WORKFLOW_ID = reels.STEPS.thumbnail.id;
 const CONCURRENCY = 3;
 // An unwired or broken workflow fails every upload; stop instead of trying thousands of them.
 const MAX_FAILURES_IN_A_ROW = 10;
-const RESULT_KEYS = ["url", "thumbnail", "link", "image", "file", "result"];
-
-const httpUrl = (value) => (typeof value === "string" && /^https?:\/\//i.test(value.trim()) ? value.trim() : "");
-
-function hostedUrlOf(result) {
-  if (!result || typeof result !== "object") return "";
-  for (const key of RESULT_KEYS) {
-    const value = result[key];
-    const url = httpUrl(value && typeof value === "object" ? value.url : value);
-    if (url) return url;
-  }
-  return "";
-}
 
 async function upload(thumbnail, mode) {
   const workflow = store.get(WORKFLOW_ID);
@@ -35,9 +23,10 @@ async function upload(thumbnail, mode) {
     store.record(execution);
     throw new Error(`${execution.error?.nodeName ? `${execution.error.nodeName}: ` : ""}${execution.error?.message || "the upload failed"}`);
   }
-  const hosted = hostedUrlOf(responseValue(execution.response));
-  if (!hosted) throw new Error("The upload workflow finished but returned no image URL. Its Output step must return { url }.");
-  return hosted;
+  const { full, small } = thumbnailSizes.urlsOf(responseValue(execution.response));
+  if (!full) throw new Error("The upload workflow finished but returned no image URL. Its Output step must return { url }.");
+  await thumbnailSizes.rememberQuietly(full, small);
+  return full;
 }
 
 /**

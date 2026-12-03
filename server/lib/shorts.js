@@ -1,4 +1,5 @@
 const { getPool } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 const LIST_TTL_MS = 60 * 1000;
 const MAX_SHORTS = 200;
@@ -43,6 +44,7 @@ function toShort(row) {
     videoUrl: row.video_url,
     type: sourceType(row.video_url),
     thumbnail: row.thumbnail || "",
+    thumbnailSmall: row.thumbnail_small || "",
     durationSeconds: row.duration_seconds || null,
     createdAt: row.created_at,
     category: row.category_id && row.category_name ? { name: row.category_name, avatar: row.category_avatar || "" } : null,
@@ -50,11 +52,11 @@ function toShort(row) {
 }
 
 async function loadEnabled() {
-  await ensureTable();
+  await Promise.all([ensureTable(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(
     `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_seconds, s.created_at, s.category_id,
-       c.name AS category_name, c.avatar AS category_avatar
-     FROM shorts s LEFT JOIN categories c ON c.id = s.category_id
+       c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()}
+     FROM shorts s LEFT JOIN categories c ON c.id = s.category_id ${thumbnailSizes.join("s.thumbnail")}
      WHERE s.is_enabled = 1 ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
     [MAX_SHORTS]
   );

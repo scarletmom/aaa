@@ -634,7 +634,7 @@ app.get(
       related: related.map((item) => ({
         title: item.title,
         href: watchUrl(item.tag),
-        poster: item.thumbnail,
+        poster: item.thumbnailSmall || item.thumbnail,
         channel: item.category?.name || "",
         ...(item.durationSeconds ? { duration: item.durationSeconds } : {}),
       })),

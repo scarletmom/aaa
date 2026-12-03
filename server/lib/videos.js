@@ -1,9 +1,10 @@
 const { getPool } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 const LIST_TTL_MS = 60 * 1000;
 const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.views, r.duration_seconds,
-  r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar`;
+  r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()}`;
 
 const isValidTag = (tag) => typeof tag === "string" && TAG_PATTERN.test(tag);
 
@@ -52,6 +53,7 @@ function toVideo(row) {
     tag: row.post_tag,
     title: row.title,
     thumbnail: row.thumbnail || "",
+    thumbnailSmall: row.thumbnail_small || "",
     description: row.description || "",
     realUrl: row.real_url,
     realUrlType: row.real_url_type === "iframe" ? "iframe" : "player",
@@ -75,9 +77,9 @@ let cached = null;
 let loading = null;
 
 async function loadEnabled() {
-  await ensureSchema();
+  await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(
-    `SELECT ${COLUMNS} FROM resources r LEFT JOIN categories c ON c.id = r.category_id
+    `SELECT ${COLUMNS} FROM resources r LEFT JOIN categories c ON c.id = r.category_id ${thumbnailSizes.join("r.thumbnail")}
      WHERE r.is_enabled = 1 ORDER BY r.sort_order ASC, r.created_at DESC`
   );
   return rows.map(toVideo);
@@ -121,10 +123,11 @@ function channelsOf(all) {
     const name = video.category?.name;
     if (!name) continue;
     const known = channels.get(name);
-    if (!known) channels.set(name, { name, slug: video.category.slug, avatar: video.category.avatar || video.thumbnail, count: 1 });
+    const thumbnail = video.thumbnailSmall || video.thumbnail;
+    if (!known) channels.set(name, { name, slug: video.category.slug, avatar: video.category.avatar || thumbnail, count: 1 });
     else {
       known.count += 1;
-      if (!known.avatar) known.avatar = video.thumbnail;
+      if (!known.avatar) known.avatar = thumbnail;
     }
   }
   return [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));

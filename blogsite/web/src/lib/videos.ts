@@ -22,6 +22,8 @@ export interface CatalogVideo {
   /** The channel's category slug, for its category page; empty when the video has no category. */
   channelSlug: string;
   poster: string;
+  /** A small copy of the poster for cards and lists; the poster itself when there is none. */
+  thumb: string;
   tags: string[];
   publishedAt: string | null;
   /** A scheduled live stream's start; it can't be played before then. */
@@ -43,6 +45,7 @@ interface ApiVideo {
   tag: string;
   title: string;
   thumbnail: string;
+  thumbnailSmall?: string;
   description: string;
   views: number;
   durationSeconds: number | null;
@@ -69,6 +72,7 @@ function toCatalogVideo(video: ApiVideo): CatalogVideo {
     channel: video.category?.name ?? '',
     channelSlug: video.category?.slug ?? '',
     poster: video.thumbnail ?? '',
+    thumb: video.thumbnailSmall || video.thumbnail || '',
     tags: [],
     publishedAt: video.createdAt ?? null,
     startsAt: null,
@@ -128,7 +132,7 @@ export async function fetchVideoPage({ page, query, channel, category }: PageReq
     if (!name) continue;
     const known = channels.get(name);
     if (known) known.count += 1;
-    else channels.set(name, { name, slug: video.category?.slug ?? '', avatar: video.category?.avatar || video.thumbnail, count: 1 });
+    else channels.set(name, { name, slug: video.category?.slug ?? '', avatar: video.category?.avatar || video.thumbnailSmall || video.thumbnail, count: 1 });
   }
   const sorted = [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));
   return { videos, page: 1, pages: 1, total: videos.length, channels: sorted };
@@ -197,6 +201,7 @@ interface ApiShort {
   videoUrl: string;
   type: SourceType;
   thumbnail: string;
+  thumbnailSmall?: string;
   durationSeconds: number | null;
   createdAt: string | null;
   category: { name: string; avatar?: string } | null;
@@ -210,6 +215,7 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     channel: short.category?.name ?? '',
     channelSlug: '',
     poster: short.thumbnail ?? '',
+    thumb: short.thumbnailSmall || short.thumbnail || '',
     tags: [],
     publishedAt: short.createdAt ?? null,
     startsAt: null,
@@ -234,6 +240,8 @@ export interface TeraboxListing {
   title: string;
   teraboxUrl: string;
   thumbnail: string;
+  /** A small copy of the thumbnail for cards; missing or empty when there is none. */
+  thumbnailSmall?: string;
   duration: string;
   views: number;
   createdAt: string | null;

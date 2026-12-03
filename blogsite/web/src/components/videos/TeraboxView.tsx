@@ -50,7 +50,7 @@ function TeraboxCard({ video, onPlay, compact = false }: { video: TeraboxListing
       className={cn('group block w-full min-w-0 text-left', compact && 'lg:flex lg:gap-2.5')}
     >
       <span className={cn('relative block aspect-video overflow-hidden rounded-xl bg-img', compact && 'lg:w-[168px] lg:flex-none lg:rounded-[10px]')}>
-        <FittedThumb src={video.thumbnail} />
+        <FittedThumb src={video.thumbnailSmall || video.thumbnail} />
         {video.duration && (
           <span className="absolute right-2 bottom-2 rounded-[5px] bg-black/80 px-1.5 py-px text-[12px] font-semibold text-white tabular-nums">{video.duration}</span>
         )}
@@ -141,7 +141,7 @@ function OpeningScreen({ opening, onRetry }: { opening: Opening; onRetry: () => 
   const { video, error } = opening;
   return (
     <>
-      {video.thumbnail && <img src={video.thumbnail} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-md" />}
+      {video.thumbnail && <img src={video.thumbnailSmall || video.thumbnail} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-md" />}
       <div role={error ? 'alert' : 'status'} className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
         {error ? (
           <>

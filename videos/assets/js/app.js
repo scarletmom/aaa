@@ -380,7 +380,7 @@
     const category = video.category;
     return `
       <a class="card${compact ? ' card--compact' : ''}" href="${watchHref(video.tag)}">
-        ${thumb(video.thumbnail, formatDuration(video.durationSeconds))}
+        ${thumb(video.thumbnailSmall || video.thumbnail, formatDuration(video.durationSeconds))}
         <span class="card__body">
           ${category ? avatar(category.name, category.avatar, 'card__avatar') : ''}
           <span class="card__text">
@@ -398,7 +398,7 @@
     const meta = short.createdAt ? timeAgo(short.createdAt) : '';
     return `
       <button class="short" type="button" data-blogsite="${esc(blogsitePaths.short(short.id))}">
-        ${thumb(short.thumbnail, formatDuration(short.durationSeconds), { className: 'thumb--tall' })}
+        ${thumb(short.thumbnailSmall || short.thumbnail, formatDuration(short.durationSeconds), { className: 'thumb--tall' })}
         <span class="short__title">${esc(short.title)}</span>
         ${meta ? `<span class="short__meta">${esc(meta)}</span>` : ''}
       </button>`;
