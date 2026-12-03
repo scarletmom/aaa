@@ -1,4 +1,5 @@
 const { getPool } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 // The API server creates the same table; whichever starts first on a database makes it.
 const CREATE_TERABOX_VIDEOS = `
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS terabox_videos (
 
 // Tables made before views were counted lack the column.
 async function createTable() {
-  await getPool().query(CREATE_TERABOX_VIDEOS);
+  await Promise.all([getPool().query(CREATE_TERABOX_VIDEOS), thumbnailSizes.ensureTable()]);
   await getPool()
     .query("ALTER TABLE terabox_videos ADD COLUMN views INT UNSIGNED NOT NULL DEFAULT 0 AFTER duration")
     .catch((err) => {
@@ -38,7 +39,8 @@ function ensureTable() {
   return tableReady;
 }
 
-const SELECT = "SELECT id, video_key, title, terabox_url, thumbnail, duration, views, created_at, updated_at FROM terabox_videos";
+const SELECT = `SELECT id, video_key, title, terabox_url, thumbnail, ${thumbnailSizes.smallOf("thumbnail")} AS thumbnail_small,
+  duration, views, created_at, updated_at FROM terabox_videos`;
 
 function toVideo(row) {
   return {
@@ -47,6 +49,7 @@ function toVideo(row) {
     title: row.title,
     teraboxUrl: row.terabox_url || "",
     thumbnail: row.thumbnail || "",
+    thumbnailSmall: row.thumbnail_small || "",
     duration: row.duration || "",
     views: Number(row.views) || 0,
     public: Boolean(row.terabox_url),

@@ -321,7 +321,7 @@ export default function Content() {
                 </span>
                 <span className="post-main">
                   <button type="button" className="post-thumb-btn" onClick={open} aria-label={`Edit ${post.title}`}>
-                    <Thumb src={post.thumbnail} duration={post.durationSeconds} show={showThumbs} />
+                    <Thumb src={post.thumbnailSmall || post.thumbnail} duration={post.durationSeconds} show={showThumbs} />
                   </button>
                   <span className="post-text">
                     <button type="button" className="post-title" onClick={open}>

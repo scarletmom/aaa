@@ -61,7 +61,7 @@ export default function RecentReels({ currentId, onOpen, onDeleted }) {
             <li key={item.id} className="reel-recent-item">
               <button type="button" className="reel-status is-link" onClick={() => open(item)} disabled={Boolean(opening)}>
                 <span className={`reel-status-thumb${item.thumbnail ? "" : " is-empty"}`}>
-                  {item.thumbnail ? <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <Clapperboard size={16} strokeWidth={1.5} />}
+                  {item.thumbnail ? <img src={item.thumbnailSmall || item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <Clapperboard size={16} strokeWidth={1.5} />}
                 </span>
                 <span>
                   <span className="reel-status-title" title={item.reelUrl}>

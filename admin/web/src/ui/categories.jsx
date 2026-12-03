@@ -114,7 +114,7 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
           <button type="button" className="field-box select-trigger category-trigger" aria-label="Category">
             {selected ? (
               <span className="category-option">
-                <CategoryAvatar name={selected.name} src={selected.avatar} size={20} />
+                <CategoryAvatar name={selected.name} src={selected.avatarSmall || selected.avatar} size={20} />
                 {selected.name}
               </span>
             ) : (
@@ -165,7 +165,7 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
                   {item.create ? (
                     <Plus size={16} strokeWidth={1.5} className="menu-icon" />
                   ) : item.category ? (
-                    <CategoryAvatar name={item.category.name} src={item.category.avatar} size={20} />
+                    <CategoryAvatar name={item.category.name} src={item.category.avatarSmall || item.category.avatar} size={20} />
                   ) : null}
                   <span className={`category-option-label${item.muted ? " muted" : ""}`}>{item.label}</span>
                   {item.key === value && (

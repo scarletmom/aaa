@@ -137,7 +137,7 @@ export default function Shorts() {
                   onKeyDown={(e) => e.key === "Enter" && open()}
                 >
                   <span className="media-main">
-                    <Thumb src={short.thumbnail} duration={short.durationSeconds} show={showThumbs} size="short" />
+                    <Thumb src={short.thumbnailSmall || short.thumbnail} duration={short.durationSeconds} show={showThumbs} size="short" />
                     <span className="media-text">
                       <span className="media-title">{short.title}</span>
                       <span className="media-sub mono">{short.videoUrl}</span>

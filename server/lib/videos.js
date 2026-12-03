@@ -4,7 +4,8 @@ const thumbnailSizes = require("./thumbnailSizes");
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 const LIST_TTL_MS = 60 * 1000;
 const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.views, r.duration_seconds,
-  r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()}`;
+  r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()},
+  ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small`;
 
 const isValidTag = (tag) => typeof tag === "string" && TAG_PATTERN.test(tag);
 
@@ -62,7 +63,7 @@ function toVideo(row) {
     durationSeconds: row.duration_seconds || null,
     createdAt: row.created_at,
     category: row.category_id
-      ? { id: row.category_id, name: row.category_name, slug: slugify(row.category_name), avatar: row.category_avatar || "" }
+      ? { id: row.category_id, name: row.category_name, slug: slugify(row.category_name), avatar: row.category_avatar_small || row.category_avatar || "" }
       : null,
   };
 }

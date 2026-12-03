@@ -1,8 +1,10 @@
 const { getPool, transaction } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.sort_order, r.is_enabled,
-  r.views, r.duration_seconds, r.created_at, r.updated_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar`;
+  r.views, r.duration_seconds, r.created_at, r.updated_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar,
+  ${thumbnailSizes.smallOf("r.thumbnail")} AS thumbnail_small, ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small`;
 const FROM = "resources r LEFT JOIN categories c ON c.id = r.category_id";
 const ORDER = "ORDER BY r.sort_order ASC, r.created_at DESC";
 
@@ -58,6 +60,7 @@ function toPost(row, { withUrl = false } = {}) {
     postTag: row.post_tag,
     title: row.title,
     thumbnail: row.thumbnail,
+    thumbnailSmall: row.thumbnail_small || "",
     description: row.description,
     ...(withUrl ? { realUrl: row.real_url, realUrlType: realUrlTypeOf(row.real_url_type), runWorkflow: Boolean(row.run_workflow) } : {}),
     sortOrder: row.sort_order,
@@ -65,21 +68,23 @@ function toPost(row, { withUrl = false } = {}) {
     views: Number(row.views) || 0,
     durationSeconds: row.duration_seconds || null,
     categoryId: row.category_id || null,
-    category: row.category_id ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar } : null,
+    category: row.category_id
+      ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar, avatarSmall: row.category_avatar_small || "" }
+      : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
 async function list() {
-  await ensureSchema();
+  await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(`SELECT ${COLUMNS} FROM ${FROM} ${ORDER}`);
   return rows.map((row) => toPost(row, { withUrl: true }));
 }
 
 async function get(postTag) {
   if (!isValidTag(postTag)) return null;
-  await ensureSchema();
+  await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(`SELECT ${COLUMNS} FROM ${FROM} WHERE r.post_tag = ? LIMIT 1`, [postTag]);
   return rows.length ? toPost(rows[0], { withUrl: true }) : null;
 }

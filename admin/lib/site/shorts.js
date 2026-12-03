@@ -1,4 +1,5 @@
 const { getPool } = require("./db");
+const thumbnailSizes = require("./thumbnailSizes");
 
 // The API server creates the same table; whichever starts first on a database makes it.
 const CREATE_SHORTS = `
@@ -17,13 +18,13 @@ CREATE TABLE IF NOT EXISTS shorts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
 const SELECT = `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_seconds, s.category_id, s.is_enabled, s.created_at,
-  c.name AS category_name, c.avatar AS category_avatar
+  c.name AS category_name, c.avatar AS category_avatar,
+  ${thumbnailSizes.smallOf("s.thumbnail")} AS thumbnail_small, ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small
   FROM shorts s LEFT JOIN categories c ON c.id = s.category_id`;
 
 let tableReady = null;
 function ensureTable() {
-  tableReady ||= getPool()
-    .query(CREATE_SHORTS)
+  tableReady ||= Promise.all([getPool().query(CREATE_SHORTS), thumbnailSizes.ensureTable()])
     .catch((err) => {
       tableReady = null;
       throw err;
@@ -42,9 +43,10 @@ function toShort(row) {
     title: row.title,
     videoUrl: row.video_url,
     thumbnail: row.thumbnail || "",
+    thumbnailSmall: row.thumbnail_small || "",
     durationSeconds: row.duration_seconds || null,
     categoryId: row.category_id || null,
-    category: row.category_id && row.category_name ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar || "" } : null,
+    category: row.category_id && row.category_name ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar || "", avatarSmall: row.category_avatar_small || "" } : null,
     enabled: Boolean(row.is_enabled),
     createdAt: row.created_at,
   };

@@ -41,6 +41,9 @@ function firstUrl(result, keys) {
 /** The full-size and small URLs in an "Upload thumbnail" result; `small` is "" when the workflow returned only one. */
 const urlsOf = (result) => ({ full: firstUrl(result, FULL_KEYS), small: firstUrl(result, SMALL_KEYS) });
 
+/** SQL for the small copy of the image URL in `column`, or NULL when none was uploaded; call ensureTable() first. */
+const smallOf = (column) => `(SELECT small_url FROM thumbnail_sizes WHERE url_hash = UNHEX(SHA2(${column}, 256)))`;
+
 /** Records the pair so every post, short or Terabox video using `fullUrl` as its thumbnail gets `smallUrl` in lists. */
 async function remember(fullUrl, smallUrl) {
   if (!configured || !fullUrl || !smallUrl || fullUrl === smallUrl) return;
@@ -58,4 +61,4 @@ function rememberQuietly(fullUrl, smallUrl) {
   return remember(fullUrl, smallUrl).catch((err) => console.error(`thumbnail sizes: ${err.message}`));
 }
 
-module.exports = { urlsOf, remember, rememberQuietly };
+module.exports = { ensureTable, smallOf, urlsOf, rememberQuietly };

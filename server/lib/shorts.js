@@ -47,7 +47,7 @@ function toShort(row) {
     thumbnailSmall: row.thumbnail_small || "",
     durationSeconds: row.duration_seconds || null,
     createdAt: row.created_at,
-    category: row.category_id && row.category_name ? { name: row.category_name, avatar: row.category_avatar || "" } : null,
+    category: row.category_id && row.category_name ? { name: row.category_name, avatar: row.category_avatar_small || row.category_avatar || "" } : null,
   };
 }
 
@@ -55,7 +55,8 @@ async function loadEnabled() {
   await Promise.all([ensureTable(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(
     `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_seconds, s.created_at, s.category_id,
-       c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()}
+       c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()},
+       ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small
      FROM shorts s LEFT JOIN categories c ON c.id = s.category_id ${thumbnailSizes.join("s.thumbnail")}
      WHERE s.is_enabled = 1 ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
     [MAX_SHORTS]

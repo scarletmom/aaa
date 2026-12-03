@@ -223,7 +223,7 @@ export default function TeraboxVideos() {
                   onKeyDown={(e) => e.key === "Enter" && open()}
                 >
                   <span className="media-main">
-                    <Thumb src={video.thumbnail} duration={video.duration} show={showThumbs} />
+                    <Thumb src={video.thumbnailSmall || video.thumbnail} duration={video.duration} show={showThumbs} />
                     <span className="media-text">
                       <span className="media-title">{video.title}</span>
                       <span className="media-sub mono">{video.teraboxUrl || "No Terabox URL yet"}</span>

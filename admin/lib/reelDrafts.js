@@ -1,6 +1,7 @@
 // Reel to post progress, kept in the database so a reel can be continued later or from another device.
 const crypto = require("node:crypto");
 const db = require("./site/db");
+const thumbnailSizes = require("./site/thumbnailSizes");
 
 const RECENT_LIMIT = 20;
 const MAX_DRAFT_BYTES = 2 * 1024 * 1024;
@@ -31,9 +32,7 @@ class DraftError extends Error {
 
 let tableReady = null;
 function ensureTable() {
-  tableReady ||= db
-    .getPool()
-    .query(CREATE_TABLE)
+  tableReady ||= Promise.all([db.getPool().query(CREATE_TABLE), thumbnailSizes.ensureTable()])
     .catch((err) => {
       tableReady = null;
       throw err;
@@ -89,11 +88,14 @@ function validDraft(draft) {
   return json;
 }
 
+const SUMMARY_COLUMNS = `id, reel_url, title, thumbnail, ${thumbnailSizes.smallOf("thumbnail")} AS thumbnail_small, stage, created_at, updated_at`;
+
 const rowSummary = (row) => ({
   id: row.id,
   reelUrl: row.reel_url,
   title: row.title,
   thumbnail: row.thumbnail,
+  thumbnailSmall: row.thumbnail_small || "",
   stage: STAGES.includes(row.stage) ? row.stage : "frame",
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -103,7 +105,7 @@ async function recent() {
   await ensureTable();
   const [rows] = await db
     .getPool()
-    .query("SELECT id, reel_url, title, thumbnail, stage, created_at, updated_at FROM reel_drafts ORDER BY updated_at DESC LIMIT ?", [RECENT_LIMIT]);
+    .query(`SELECT ${SUMMARY_COLUMNS} FROM reel_drafts ORDER BY updated_at DESC LIMIT ?`, [RECENT_LIMIT]);
   return rows.map(rowSummary);
 }
 
@@ -115,7 +117,7 @@ async function get(id) {
 
 async function findByUrl(url) {
   await ensureTable();
-  const [rows] = await db.getPool().query("SELECT id, reel_url, title, thumbnail, stage, created_at, updated_at FROM reel_drafts WHERE reel_key = ?", [reelKey(url)]);
+  const [rows] = await db.getPool().query(`SELECT ${SUMMARY_COLUMNS} FROM reel_drafts WHERE reel_key = ?`, [reelKey(url)]);
   return rows[0] ? rowSummary(rows[0]) : null;
 }
 

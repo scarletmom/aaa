@@ -26,4 +26,7 @@ function ensureTable() {
 const join = (column, alias = "ts") => `LEFT JOIN thumbnail_sizes ${alias} ON ${alias}.url_hash = UNHEX(SHA2(${column}, 256))`;
 const smallColumn = (alias = "ts") => `${alias}.small_url AS thumbnail_small`;
 
-module.exports = { ensureTable, join, smallColumn };
+/** The small copy of the image URL in `column` as a subquery, or NULL when none was uploaded. */
+const smallOf = (column) => `(SELECT small_url FROM thumbnail_sizes WHERE url_hash = UNHEX(SHA2(${column}, 256)))`;
+
+module.exports = { ensureTable, join, smallColumn, smallOf };

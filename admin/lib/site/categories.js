@@ -1,11 +1,12 @@
 const { getPool, transaction } = require("./db");
 const { isValidTag } = require("./posts");
+const thumbnailSizes = require("./thumbnailSizes");
 
-const SELECT = `SELECT c.id, c.name, c.avatar, COUNT(r.post_tag) AS post_count
+const SELECT = `SELECT c.id, c.name, c.avatar, ${thumbnailSizes.smallOf("c.avatar")} AS avatar_small, COUNT(r.post_tag) AS post_count
   FROM categories c LEFT JOIN resources r ON r.category_id = c.id`;
 
 function toCategory(row) {
-  return { id: row.id, name: row.name, avatar: row.avatar, postCount: Number(row.post_count) || 0 };
+  return { id: row.id, name: row.name, avatar: row.avatar, avatarSmall: row.avatar_small || "", postCount: Number(row.post_count) || 0 };
 }
 
 function parseId(value) {
@@ -14,6 +15,7 @@ function parseId(value) {
 }
 
 async function list() {
+  await thumbnailSizes.ensureTable();
   const [rows] = await getPool().query(`${SELECT} GROUP BY c.id ORDER BY c.name ASC`);
   return rows.map(toCategory);
 }
@@ -21,6 +23,7 @@ async function list() {
 async function get(id) {
   const parsed = parseId(id);
   if (!parsed) return null;
+  await thumbnailSizes.ensureTable();
   const [rows] = await getPool().query(`${SELECT} WHERE c.id = ? GROUP BY c.id`, [parsed]);
   return rows.length ? toCategory(rows[0]) : null;
 }

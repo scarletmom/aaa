@@ -106,7 +106,7 @@ export default function Categories() {
             return (
               <div key={category.id} className="cat-row" role="link" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()}>
                 <span className="cat-name">
-                  <CategoryAvatar name={category.name} src={category.avatar} />
+                  <CategoryAvatar name={category.name} src={category.avatarSmall || category.avatar} />
                   <span>{category.name}</span>
                 </span>
                 <span className="mono">{formatCount(category.postCount)}</span>
