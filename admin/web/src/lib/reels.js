@@ -13,6 +13,8 @@ export const EMPTY_FORM = { title: "", description: "", thumbnail: "", realUrl: 
 export const EMPTY_DRAFT = {
   id: null,
   reelUrl: "",
+  media: [],
+  mediaIndex: 0,
   video: null,
   frameTime: 0,
   thumbnails: [],
@@ -27,7 +29,7 @@ export const EMPTY_DRAFT = {
 
 // Everything that came from the previous reel, so a new reel starts a clean post.
 export const freshReel = () => {
-  const { reelUrl, video, post, share, ...rest } = EMPTY_DRAFT;
+  const { reelUrl, media, mediaIndex, video, post, share, ...rest } = EMPTY_DRAFT;
   return { ...rest, searchedFrame: null, customImage: null };
 };
 
@@ -36,11 +38,35 @@ const TRANSIENT = ["searchedFrame", "customImage"];
 
 export const withoutTransient = (draft) => Object.fromEntries(Object.entries(draft).filter(([key]) => !TRANSIENT.includes(key)));
 
-// Fills in keys added since a draft was saved. Drafts saved before several thumbnails were kept had a single `thumbnail`.
+// Fills in keys added since a draft was saved. Drafts saved before several thumbnails were kept had a single `thumbnail`,
+// and drafts saved before posts with images had only `video`.
 export function normalizeDraft(saved) {
   if (!saved) return EMPTY_DRAFT;
   const thumbnails = saved.thumbnails || (saved.thumbnail ? [{ url: saved.thumbnail.url, label: "Frame" }] : []);
-  return { ...EMPTY_DRAFT, ...saved, thumbnails, form: { ...EMPTY_FORM, ...saved.form } };
+  const media = Array.isArray(saved.media) ? saved.media : saved.video?.url ? [{ type: "video", url: saved.video.url, thumbnail: "" }] : [];
+  const mediaIndex = media[saved.mediaIndex] ? saved.mediaIndex : 0;
+  return { ...EMPTY_DRAFT, ...saved, media, mediaIndex, thumbnails, form: { ...EMPTY_FORM, ...saved.form } };
+}
+
+export const hasMedia = (draft) => Boolean(draft.media?.length || draft.video);
+export const selectedMedia = (draft) => draft.media?.[draft.mediaIndex] || null;
+
+// Picks which item of the post the Frame step works from; a video item becomes `video`, which the player reads.
+export function selectMedia(draft, index) {
+  const item = draft.media[index];
+  if (!item) return {};
+  if (item.type !== "video") return { mediaIndex: index, video: null };
+  const same = draft.video?.url === item.url;
+  return {
+    mediaIndex: index,
+    video: { url: item.url, ref: item.ref || null, duration: same ? draft.video.duration : null },
+    frameTime: same ? draft.frameTime : 0,
+  };
+}
+
+export function describeMedia(items) {
+  if (items.length !== 1) return `${items.length} items`;
+  return items[0].type === "video" ? "Video" : "Image";
 }
 
 // Every step is open, so a post can be made without a reel, a frame or a search, and Share can notify without a post.
@@ -51,14 +77,14 @@ export function reachableSteps(draft) {
 }
 
 export const hasProgress = (draft) =>
-  Boolean(draft.video || draft.matches || draft.thumbnails.length || Object.entries(draft.form).some(([key, value]) => value !== EMPTY_FORM[key]));
+  Boolean(hasMedia(draft) || draft.matches || draft.thumbnails.length || Object.entries(draft.form).some(([key, value]) => value !== EMPTY_FORM[key]));
 
 // The step a reel was left on, judged from what it has; matches the server's stage for the Recent list.
 export function resumeStep(draft) {
   if (draft.post) return "share";
   if (draft.form.title || draft.form.realUrl) return "post";
   if (draft.matches) return "details";
-  return draft.video ? "frame" : "reel";
+  return hasMedia(draft) ? "frame" : "reel";
 }
 
 export const STAGE_LABELS = {
@@ -71,7 +97,7 @@ export const STAGE_LABELS = {
 
 export const loadRecentReels = () => api("/api/reels/drafts");
 export const findSavedReel = (url, { signal } = {}) => api(`/api/reels/drafts?url=${encodeURIComponent(url)}`, { signal });
-export const startSavedReel = (reelUrl, video) => api("/api/reels/drafts", { method: "POST", body: { reelUrl, video } });
+export const startSavedReel = (reelUrl, { media, video }) => api("/api/reels/drafts", { method: "POST", body: { reelUrl, media, video } });
 export const loadSavedReel = (id) => api(`/api/reels/drafts/${encodeURIComponent(id)}`);
 export const deleteSavedReel = (id) => api(`/api/reels/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const saveReel = (id, draft, { keepalive = false } = {}) =>
@@ -134,7 +160,55 @@ export function mediaRef(result) {
   return candidates.find((value) => isObject(value) && value.ref === "media" && typeof value.path === "string") || null;
 }
 
+const VIDEO_KEYS = ["url", "mp4", "videoUrl", "video", "file", "result"];
+const VIDEO_EXTENSION = /\.(mp4|m4v|mov|webm)$/i;
+
+function pathOf(url) {
+  try {
+    return new URL(url, window.location.origin).pathname;
+  } catch {
+    return "";
+  }
+}
+
+export const looksLikeVideo = (url) => VIDEO_EXTENSION.test(pathOf(url));
+
+function mediaItem(value) {
+  if (!isObject(value)) return null;
+  const url = text(value.url ?? value.videoUrl ?? value.imageUrl);
+  if (!url || !isUsableUrl(url)) return null;
+  const declared = text(value.type).toLowerCase();
+  const video = value.videoUrl ? true : declared ? /video|reel|clip/.test(declared) : VIDEO_EXTENSION.test(text(value.filename)) || looksLikeVideo(url);
+  return { type: video ? "video" : "image", url, thumbnail: text(value.thumbnailUrl ?? value.thumbnail) };
+}
+
+// One media object: a reel ({ videoUrl, thumbnailUrl }) or a post ({ items: [{ type, url, thumbnailUrl }] }).
+function itemsOf(value) {
+  if (!isObject(value)) return [];
+  if (Array.isArray(value.items)) return value.items.map(mediaItem).filter(Boolean);
+  const single = mediaItem(value);
+  return single ? [single] : [];
+}
+
+// The download workflow's Output may return the media object as `media` or `url`, the HTTP response, or a bare video URL.
+export function mediaItems(result) {
+  if (!isObject(result)) return [];
+  for (const candidate of [result.media, result.url, result.body?.media, result.result]) {
+    const items = itemsOf(candidate);
+    if (items.length) return items;
+  }
+  // Before posts with images, the workflow returned only the video's URL.
+  const url = pickUrl(result, VIDEO_KEYS);
+  if (url) return [{ type: "video", url, thumbnail: "", ref: mediaRef(result) }];
+  return itemsOf(result);
+}
+
 export const absoluteUrl = (url) => (url ? new URL(url, window.location.origin).href : "");
+
+const isForeign = (url) => /^https?:\/\//i.test(url || "") && new URL(url).origin !== window.location.origin;
+
+// Instagram's CDN refuses images shown on other sites, so they come through the admin.
+export const viewableImage = (url) => (isForeign(url) ? `/api/reels/image?url=${encodeURIComponent(url)}` : url);
 
 // Videos from other sites go through the admin, so the browser can read their frames.
 export function playableUrl(url) {

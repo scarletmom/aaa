@@ -1,6 +1,18 @@
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, ImageUp, Link2, Pause, Play, ScanFace, SkipForward, Volume2, VolumeX } from "lucide-react";
-import { captureFrame, failureMessage, formatClock, imageFromDevice, imageFromUrl, matchGroups, playableUrl, runReelStep } from "../lib/reels.js";
+import {
+  captureFrame,
+  failureMessage,
+  formatClock,
+  imageFromDevice,
+  imageFromUrl,
+  matchGroups,
+  playableUrl,
+  runReelStep,
+  selectMedia,
+  selectedMedia,
+  viewableImage,
+} from "../lib/reels.js";
 import { formatDuration } from "../lib/content.js";
 import { useBackLock } from "./useBackLock.js";
 import { Button, Segmented, Tip } from "../ui/controls.jsx";
@@ -9,6 +21,7 @@ import { hostOf, imageFileOf, imageUrlOf, useDocumentPaste, useDropTarget } from
 import { useElapsed } from "./useElapsed.js";
 import { useThumbnailUpload } from "./thumbnails.jsx";
 import ImageDrop from "./ImageDrop.jsx";
+import MediaChooser from "./MediaChooser.jsx";
 
 const FRAME_SECONDS = 1 / 30;
 // The same JPEG sizes FaceDigger's own site sends, so its workflow needs no resize steps.
@@ -33,7 +46,11 @@ export default function FrameStep({ draft, update, go, lockBack }) {
   const busy = searching ? "details" : uploading;
   const image = draft.customImage;
   const src = draft.video?.url || "";
-  const usingImage = (source === "image" || !src) && Boolean(image);
+  const item = selectedMedia(draft);
+  const postImageUrl = item?.type === "image" ? item.url : "";
+  const hasSource = Boolean(src || postImageUrl);
+  const usingImage = (source === "image" || !hasSource) && Boolean(image);
+  const postImage = useRef(null);
   const elapsed = useElapsed(Boolean(busy));
   useBackLock(lockBack, Boolean(busy));
   const passedThrough = playableUrl(src);
@@ -84,6 +101,30 @@ export default function FrameStep({ draft, update, go, lockBack }) {
     return frame;
   };
 
+  // An image from the post is read once through the admin and kept for both search and thumbnail upload.
+  const readPostImage = () => {
+    if (postImage.current?.url !== postImageUrl) {
+      const label = draft.media.length > 1 ? `Post image ${draft.mediaIndex + 1}` : "Post image";
+      const promise = readImage((options) => imageFromUrl(postImageUrl, options)).then((taken) => ({ ...taken, label }));
+      promise.catch(() => {
+        if (postImage.current?.promise === promise) postImage.current = null;
+      });
+      postImage.current = { url: postImageUrl, promise };
+    }
+    return postImage.current.promise;
+  };
+
+  const chooseMedia = (index) => {
+    if (index === draft.mediaIndex) return;
+    update((current) => selectMedia(current, index));
+    setFailed(false);
+    setDirect(false);
+    setDuration(0);
+    setTime(0);
+    setPlaying(false);
+    setSource("frame");
+  };
+
   const takeImage = async (read, label) => {
     setReading(true);
     try {
@@ -122,8 +163,11 @@ export default function FrameStep({ draft, update, go, lockBack }) {
     setSource("frame");
   };
 
-  const uploadThumbnail = () =>
-    usingImage ? upload("image", async () => image, () => image.label) : upload("frame", capture, (frame) => `Frame ${formatClock(frame.time)}`);
+  const uploadThumbnail = () => {
+    if (usingImage) return upload("image", async () => image, () => image.label);
+    if (postImageUrl) return upload("frame", readPostImage, (taken) => taken.label);
+    return upload("frame", capture, (frame) => `Frame ${formatClock(frame.time)}`);
+  };
 
   const findDetails = async () => {
     setSearching(true);
@@ -132,6 +176,10 @@ export default function FrameStep({ draft, update, go, lockBack }) {
       if (usingImage) {
         if (!image.variants?.[700]) throw new Error("The browser can't read this image format, so it can't be searched. Use a JPEG, PNG or WebP.");
         picked = { ...image, time: null };
+      } else if (postImageUrl) {
+        const taken = await readPostImage();
+        if (!taken.variants?.[700]) throw new Error("The browser can't read this image format, so it can't be searched. Upload a frame of your own instead.");
+        picked = { ...taken, time: null };
       } else {
         picked = await captureFrame(videoRef.current, src, { variants: SEARCH_SIZES });
         update({ frameTime: picked.time });
@@ -150,8 +198,8 @@ export default function FrameStep({ draft, update, go, lockBack }) {
   const progress = duration ? (time / duration) * 100 : 0;
   const selected = draft.thumbnails.find((t) => t.url === draft.form.thumbnail);
   const uploads = draft.thumbnails.length;
-  const canCapture = !busy && !reading && (usingImage || (Boolean(src) && !failed && Boolean(duration)));
-  const noun = usingImage ? "image" : "frame";
+  const canCapture = !busy && !reading && (usingImage || Boolean(postImageUrl) || (Boolean(src) && !failed && Boolean(duration)));
+  const noun = usingImage || postImageUrl ? "image" : "frame";
   const skipLabel = draft.matches ? "Go to details" : "Skip to post";
   const skip = () => go(draft.matches ? "details" : "post");
 
@@ -159,13 +207,15 @@ export default function FrameStep({ draft, update, go, lockBack }) {
     <div className="reel-split" {...dragProps}>
       <div className="reel-card reel-player-card">
         <div className="reel-player">
-          {!src ? (
+          {!hasSource ? (
             <div className="reel-player-error">
-              <p>No reel video. Use your own image instead, or get the reel first.</p>
+              <p>No reel media. Use your own image instead, or get the reel first.</p>
               <Button variant="secondary" size="sm" icon={Link2} onClick={() => go("reel")}>
                 Get the reel
               </Button>
             </div>
+          ) : postImageUrl ? (
+            <img src={viewableImage(postImageUrl)} alt="" />
           ) : failed ? (
             <div className="reel-player-error">
               <p>This video can't play in the browser.</p>
@@ -176,6 +226,7 @@ export default function FrameStep({ draft, update, go, lockBack }) {
             </div>
           ) : (
             <video
+              key={src}
               ref={videoRef}
               src={playingSrc}
               playsInline
@@ -235,11 +286,13 @@ export default function FrameStep({ draft, update, go, lockBack }) {
             </div>
           </div>
         )}
+
+        <MediaChooser items={draft.media} selected={draft.mediaIndex} onSelect={chooseMedia} disabled={Boolean(busy)} />
       </div>
 
       <aside className="reel-side">
         <div className="reel-card reel-side-card">
-          <h3>Choose a frame</h3>
+          <h3>{postImageUrl ? "Use the image" : "Choose a frame"}</h3>
 
           <div className="reel-status-list">
             <div className="reel-status">
@@ -261,7 +314,7 @@ export default function FrameStep({ draft, update, go, lockBack }) {
                   <span className="reel-status-title">Details</span>
                   <span className="reel-status-sub">
                     {matchCount} {matchCount === 1 ? "match" : "matches"}
-                    {draft.searchedTime != null ? ` from ${formatClock(draft.searchedTime)}` : " from your image"}
+                    {draft.searchedTime != null ? ` from ${formatClock(draft.searchedTime)}` : " from an image"}
                   </span>
                 </span>
                 <ChevronRight size={16} strokeWidth={1.75} className="muted" />
@@ -271,14 +324,14 @@ export default function FrameStep({ draft, update, go, lockBack }) {
 
           <ImageDrop image={image} reading={reading} dragging={dragging} disabled={Boolean(busy)} onFile={takeFile} onRemove={removeImage} />
 
-          {image && src && (
+          {image && hasSource && (
             <div className="reel-source">
               <span className="reel-status-sub">Use</span>
               <Segmented
                 value={source}
                 onChange={setSource}
                 options={[
-                  { value: "frame", label: "Video frame" },
+                  { value: "frame", label: postImageUrl ? "Post image" : "Video frame" },
                   { value: "image", label: "Your image" },
                 ]}
               />

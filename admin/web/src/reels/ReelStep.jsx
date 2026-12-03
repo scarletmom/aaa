@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardPaste, Download, History, Link2, X } from "lucide-react";
-import { STAGE_LABELS, failureMessage, findSavedReel, freshReel, mediaRef, normalizeDraft, pickUrl, runReelStep, startSavedReel, timeAgo } from "../lib/reels.js";
+import { STAGE_LABELS, describeMedia, failureMessage, findSavedReel, freshReel, hasMedia, mediaItems, normalizeDraft, runReelStep, selectMedia, startSavedReel, timeAgo } from "../lib/reels.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 import { Field } from "../ui/form.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { useElapsed } from "./useElapsed.js";
 import RecentReels from "./RecentReels.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
-
-const VIDEO_KEYS = ["url", "mp4", "videoUrl", "video", "file", "result"];
 
 const LOOKUP_DELAY_MS = 350;
 
@@ -44,7 +42,7 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
   useEffect(() => () => controller.current?.abort(), []);
 
   const value = url.trim();
-  const sameAsLoaded = draft.video && value === draft.reelUrl;
+  const sameAsLoaded = hasMedia(draft) && value === draft.reelUrl;
   const saved = useSavedMatch(value);
   const savedElsewhere = saved && saved.id !== draft.id ? saved : null;
   const [resuming, setResuming] = useState(false);
@@ -79,21 +77,29 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
     controller.current = new AbortController();
     try {
       const result = await runReelStep("download", { url: value }, { signal: controller.current.signal });
-      const videoUrl = pickUrl(result, VIDEO_KEYS);
-      if (!videoUrl) throw new Error("The download workflow finished but returned no video URL. Its Output step must return { url }.");
-      const video = { url: videoUrl, ref: mediaRef(result), duration: null };
-      const stored = await startSavedReel(value, video).catch((err) => {
-        if (err.code !== "no_database") toast(`The video is ready, but it couldn't be saved to Recent. ${failureMessage(err)}`, "error");
+      const media = mediaItems(result);
+      if (!media.length)
+        throw new Error("The download workflow finished but returned no media. Its Output step must return { media } with a videoUrl, or items of { type, url }.");
+      const first = { media, mediaIndex: 0, video: null };
+      const fresh = { ...first, ...selectMedia(first, 0) };
+      const stored = await startSavedReel(value, fresh).catch((err) => {
+        if (err.code !== "no_database") toast(`The media is ready, but it couldn't be saved to Recent. ${failureMessage(err)}`, "error");
         return null;
       });
       // The same reel keeps its frame, matches and form, here or from its saved copy, until it's posted.
+      // Its chosen item is kept too, as long as the post still has it.
       const keepsLocal = draft.reelUrl === value && !draft.post;
+      const keepChoice = (kept) => {
+        const index = media[kept.mediaIndex] ? kept.mediaIndex : 0;
+        return { ...kept, media, ...selectMedia({ ...kept, media }, index) };
+      };
       update((current) => {
-        if (current.reelUrl === value && !current.post) return { id: stored?.id ?? current.id, reelUrl: value, video };
-        if (stored) return { ...normalizeDraft(stored.draft), id: stored.id, searchedFrame: null, customImage: null };
-        return { ...freshReel(), id: null, reelUrl: value, video };
+        if (current.reelUrl === value && !current.post) return { id: stored?.id ?? current.id, reelUrl: value, ...keepChoice(current) };
+        if (stored) return { ...keepChoice(normalizeDraft(stored.draft)), id: stored.id, searchedFrame: null, customImage: null };
+        return { ...freshReel(), id: null, reelUrl: value, ...fresh };
       });
-      toast(!keepsLocal && stored?.resumed ? "Video ready · picked up where you left off" : "Video ready");
+      const ready = `${describeMedia(media)} ready`;
+      toast(!keepsLocal && stored?.resumed ? `${ready} · picked up where you left off` : ready);
       go("frame");
     } catch (err) {
       const message = failureMessage(err);
@@ -108,7 +114,7 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
       {loading ? (
         <>
           <span className="reel-progress mono" role="status">
-            Downloading… {elapsed}s
+            Getting media… {elapsed}s
           </span>
           <Button variant="ghost" icon={X} onClick={() => controller.current?.abort()}>
             Cancel
@@ -118,11 +124,11 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
         <>
           {sameAsLoaded && (
             <Button icon={ArrowRight} onClick={() => go("frame")}>
-              Continue with loaded video
+              Continue with loaded media
             </Button>
           )}
           <Button type="submit" form="reel-start-form" variant="primary" icon={Download} disabled={!value}>
-            {sameAsLoaded ? "Download again" : "Get video"}
+            {sameAsLoaded ? "Download again" : "Get media"}
           </Button>
         </>
       )}
@@ -137,7 +143,7 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
         <span className="reel-start-icon" aria-hidden="true">
           <Link2 size={22} strokeWidth={1.5} />
         </span>
-        <h2>Paste the reel link</h2>
+        <h2>Paste the reel or post link</h2>
 
         <form
           id="reel-start-form"
@@ -148,7 +154,7 @@ export default function ReelStep({ draft, update, go, resume, onDeleted }) {
           }}
         >
           <Field
-            label="Instagram reel URL"
+            label="Instagram reel or post URL"
             htmlFor="reelUrl"
             error={error}
             hint={looksLikeInstagram ? undefined : "This isn't an Instagram link. It still runs, if your workflow handles it."}

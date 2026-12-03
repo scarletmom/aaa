@@ -499,7 +499,7 @@ app.get("/api/reels/drafts", draftRoute(async (req, res) => {
 }));
 
 app.post("/api/reels/drafts", draftRoute(async (req, res) => {
-  res.json(await reelDrafts.start(String(req.body?.reelUrl || "").trim(), req.body?.video));
+  res.json(await reelDrafts.start(String(req.body?.reelUrl || "").trim(), { media: req.body?.media, video: req.body?.video }));
 }));
 
 app.get("/api/reels/drafts/:id", draftRoute(async (req, res) => {

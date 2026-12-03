@@ -121,14 +121,18 @@ async function findByUrl(url) {
 
 // Called after a download: one row per reel, so downloading a reel again keeps its saved progress
 // unless it was already posted, in which case it starts over as a new post.
-async function start(reelUrl, video) {
-  if (!video || typeof video !== "object" || !video.url) throw new DraftError("video.url is required");
+// `media` lists the post's videos and images; `video` is the one the Frame step plays, or null for an image.
+async function start(reelUrl, { media, video } = {}) {
+  if (!Array.isArray(media) || !media.length || media.some((item) => !item || typeof item !== "object" || !item.url))
+    throw new DraftError("media must list at least one item with a url");
+  if (video != null && (typeof video !== "object" || !video.url)) throw new DraftError("video.url is required");
   const key = reelKey(reelUrl);
   await ensureTable();
   return db.transaction(async (connection) => {
     const [rows] = await connection.query("SELECT id, draft FROM reel_drafts WHERE reel_key = ? FOR UPDATE", [key]);
     const saved = rows[0] ? JSON.parse(rows[0].draft) : null;
-    const draft = saved && !saved.post ? { ...saved, reelUrl, video } : { reelUrl, video };
+    const fresh = { reelUrl, media, video: video || null };
+    const draft = saved && !saved.post ? { ...saved, ...fresh } : fresh;
     const json = validDraft(draft);
     const { title, thumbnail, stage } = summaryOf(draft);
     const id = rows[0]?.id || crypto.randomBytes(8).toString("hex");

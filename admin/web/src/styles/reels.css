@@ -1101,6 +1101,54 @@
   white-space: nowrap;
 }
 
+/* item picker for posts with several videos or images */
+
+.media-chooser .thumb-choice {
+  width: 84px;
+}
+
+.media-chooser .thumb-choice img,
+.media-choice-empty {
+  aspect-ratio: 4 / 5;
+}
+
+.media-chooser .thumb-choice:disabled {
+  opacity: 0.6;
+}
+
+.media-choice-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  background: var(--raised-2);
+  color: var(--text-3);
+}
+
+.media-choice-play {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+
+.reel-player-card .media-chooser {
+  margin: 10px 0 0;
+}
+
+.reel-player > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* own image on the Frame step */
 
 .reel-drop {

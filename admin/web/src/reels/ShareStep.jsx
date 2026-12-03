@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Check, CircleCheck, Copy, ExternalLink, PencilLine, Send } from "lucide-react";
-import { absoluteUrl, failureMessage, runReelStep } from "../lib/reels.js";
+import { absoluteUrl, failureMessage, looksLikeVideo, runReelStep, selectedMedia } from "../lib/reels.js";
 import { postPath } from "../lib/content.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea } from "../ui/form.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
+import MediaChooser from "./MediaChooser.jsx";
 
 const REQUIRED = { message: "Write the message to send.", linkName: "Name the link button.", linkUrl: "Add the link the button opens." };
 
@@ -15,10 +16,13 @@ export default function ShareStep({ draft, update, onClose }) {
   const share = draft.share || {};
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
-  const downloaded = absoluteUrl(draft.video?.url);
+  const items = draft.media;
+  const downloaded = absoluteUrl((selectedMedia(draft) || items[0])?.url);
   const mediaUrl = (share.mediaUrl ?? downloaded).trim();
-  const usesDownload = Boolean(downloaded) && mediaUrl === downloaded;
-  const isPrivateFile = draft.video?.url?.startsWith("/media/");
+  const chosenIndex = items.findIndex((item) => absoluteUrl(item.url) === mediaUrl);
+  const chosen = items[chosenIndex] || null;
+  const mediaType = chosen?.type || (mediaUrl && looksLikeVideo(mediaUrl) ? "video" : "");
+  const isPrivateFile = chosen?.url.startsWith("/media/");
 
   const set = (patch) => {
     update((current) => ({ share: { ...current.share, ...patch } }));
@@ -45,10 +49,11 @@ export default function ShareStep({ draft, update, onClose }) {
     try {
       await runReelStep("notify", {
         mediaUrl,
+        ...(mediaType ? { mediaType } : {}),
         message: share.message.trim(),
         linkName: share.linkName.trim(),
         linkUrl: share.linkUrl.trim(),
-        ...(usesDownload && draft.video?.ref ? { video: draft.video.ref } : {}),
+        ...(chosen?.ref ? { video: chosen.ref } : {}),
       });
       set({ sent: true });
       toast("Notification sent to Telegram");
@@ -109,14 +114,25 @@ export default function ShareStep({ draft, update, onClose }) {
           )}
         </div>
 
+        {items.length > 1 && (
+          <Field label="Media to send" hint="Telegram sends one per message.">
+            <MediaChooser
+              items={items}
+              selected={chosenIndex}
+              label="Media to send"
+              onSelect={(index) => set({ mediaUrl: absoluteUrl(items[index].url), sent: false })}
+            />
+          </Field>
+        )}
+
         <Field
           label="Media URL"
           htmlFor="mediaUrl"
           hint={
-            usesDownload
+            chosen
               ? isPrivateFile
                 ? "Saved on this server behind sign-in. The workflow also gets the file as video, so it can upload it itself."
-                : "The .mp4 from the download step"
+                : `The ${chosen.type} from the download step${items.length > 1 ? `, item ${chosenIndex + 1} of ${items.length}` : ""}`
               : undefined
           }
         >

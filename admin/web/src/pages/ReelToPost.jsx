@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, Check, Ellipsis, Plus, RotateCcw, Workflow, TriangleAlert } from "lucide-react";
-import { EMPTY_DRAFT as EMPTY, STEPS, failureMessage, hasProgress, loadReelSetup, loadSavedReel, normalizeDraft, reachableSteps, resumeStep, withoutTransient } from "../lib/reels.js";
+import { EMPTY_DRAFT as EMPTY, STEPS, failureMessage, hasMedia, hasProgress, loadReelSetup, loadSavedReel, normalizeDraft, reachableSteps, resumeStep, withoutTransient } from "../lib/reels.js";
 import { workflowPath } from "../lib/workflow.js";
 import { Button, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
@@ -137,7 +137,7 @@ export default function ReelToPost() {
   const startOver = async () => {
     const ok = await confirm({
       title: "Start over?",
-      description: "The video, thumbnails, matches and the form you filled in are cleared.",
+      description: "The media, thumbnails, matches and the form you filled in are cleared.",
       confirmLabel: "Start over",
       danger: true,
     });
@@ -162,11 +162,11 @@ export default function ReelToPost() {
         )}
         <div className="reel-title">
           <h1 className="page-title">Reel to post</h1>
-          <p className="home-sub">Turn an Instagram reel into a post, then share it on Telegram</p>
+          <p className="home-sub">Turn an Instagram reel or post into a post, then share it on Telegram</p>
         </div>
         <HeaderActions>
           <div className="reel-head-actions">
-            {draft.id && draft.video ? (
+            {draft.id && hasMedia(draft) ? (
               <Button variant="ghost" icon={Plus} onClick={reset}>
                 New reel
               </Button>
