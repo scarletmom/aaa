@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "radix-ui";
-import { Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, History, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { RealUrlField } from "../ui/RealUrlField.jsx";
+import ImageUploadDialog from "../ui/ImageUploadDialog.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
@@ -84,6 +85,7 @@ export default function PostEditor() {
   const [allPosts, setAllPosts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [setupNeeded, setSetupNeeded] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const autoTag = useRef(isNew);
 
   useEffect(() => {
@@ -271,8 +273,13 @@ export default function PostEditor() {
             <TextArea id="description" rows={5} maxLength={2000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
           </Field>
 
-          <Field label="Thumbnail URL" htmlFor="thumbnail" error={errors.thumbnail} hint="Optional. Must start with http:// or https://">
-            <TextInput id="thumbnail" mono value={form.thumbnail} onChange={(e) => set({ thumbnail: e.target.value })} placeholder="https://" />
+          <Field label="Thumbnail" htmlFor="thumbnail" error={errors.thumbnail} hint="Optional. Upload, drop or paste an image, or enter an image URL.">
+            <div className="input-with-button">
+              <TextInput id="thumbnail" mono value={form.thumbnail} onChange={(e) => set({ thumbnail: e.target.value })} placeholder="https://" />
+              <Button icon={ImageUp} onClick={() => setUploadOpen(true)}>
+                Upload
+              </Button>
+            </div>
           </Field>
 
           <Field
@@ -378,6 +385,15 @@ export default function PostEditor() {
           </div>
         </aside>
       </form>
+      <ImageUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        title="Upload thumbnail"
+        onUploaded={(thumbnail) => {
+          set({ thumbnail });
+          toast("Thumbnail uploaded");
+        }}
+      />
       <SaveBar dirty={dirty} saving={saving} canSave={dirty || isNew} saveLabel={isNew ? "Create post" : "Save"} onUndo={() => setForm(saved)} onSave={save} />
     </div>
   );
