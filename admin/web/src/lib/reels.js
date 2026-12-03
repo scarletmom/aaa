@@ -225,6 +225,22 @@ function percent(value) {
   return Math.round(Math.min(Math.max(scaled, 0), 100) * 10) / 10;
 }
 
+// Results sometimes leave off the scheme ("site.com/v/1"), which a link would resolve against the admin itself.
+export function webLink(url) {
+  const value = text(url);
+  if (!value) return "";
+  const link = /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value.replace(/^\/+/, "")}`;
+  return /^https?:\/\//i.test(link) ? link : "";
+}
+
+export function domainOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 // FaceDigger answers { <tag>: { results: [...] }, ... }; a bare array under a tag works too.
 export function matchGroups(result) {
   if (!isObject(result)) return [];
@@ -237,7 +253,7 @@ export function matchGroups(result) {
       .map((item, index) => ({
         key: `${tag}:${index}`,
         tag,
-        url: text(item.url ?? item.link),
+        url: webLink(item.url ?? item.link),
         title: text(item.title ?? item.name),
         thumbnail: text(item.thumbnail ?? item.thumb ?? item.image),
         similarity: percent(item.similarity ?? item.score),

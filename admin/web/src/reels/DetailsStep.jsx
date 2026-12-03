@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowRight, Check, ChevronDown, ImageOff, SearchX } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ExternalLink, ImageOff, SearchX } from "lucide-react";
+import { domainOf, webLink } from "../lib/reels.js";
 import { Button } from "../ui/controls.jsx";
 
 const PAGE_SIZE = 24;
@@ -14,7 +15,9 @@ function scoreTone(similarity) {
 function MatchCard({ match, chosen, onChoose }) {
   const [broken, setBroken] = useState(false);
   const tone = scoreTone(match.similarity);
-  const label = match.title || match.url || "Untitled";
+  const link = webLink(match.url);
+  const domain = domainOf(link);
+  const label = match.title || link || "Untitled";
   return (
     <article className={`match-card${chosen ? " is-chosen" : ""}`}>
       <div className={`match-score is-${tone}`}>
@@ -23,19 +26,24 @@ function MatchCard({ match, chosen, onChoose }) {
           <span style={{ width: `${match.similarity ?? 0}%` }} />
         </span>
       </div>
-      <a className="match-thumb" href={match.url || undefined} target="_blank" rel="noopener noreferrer" aria-label={`Open ${label} in a new tab`}>
+      <a className="match-thumb" href={link || undefined} target="_blank" rel="noopener noreferrer" aria-label={`Open ${label} in a new tab`}>
         {match.thumbnail && !broken ? (
           <img src={match.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
         ) : (
           <ImageOff size={20} strokeWidth={1.5} />
         )}
-        <span className="match-tag">{match.tag}</span>
+        {(domain || match.tag) && (
+          <span className="match-tag" title={link || undefined}>
+            <span className="match-tag-text">{domain || match.tag}</span>
+            {link && <ExternalLink size={10} strokeWidth={2} aria-hidden="true" />}
+          </span>
+        )}
       </a>
       <div className="match-body">
-        <a className="match-title" href={match.url || undefined} target="_blank" rel="noopener noreferrer" title={label}>
+        <a className="match-title" href={link || undefined} target="_blank" rel="noopener noreferrer" title={label}>
           {label}
         </a>
-        <Button size="sm" variant={chosen ? "primary" : "secondary"} icon={chosen ? Check : undefined} onClick={onChoose} disabled={!match.url}>
+        <Button size="sm" variant={chosen ? "primary" : "secondary"} icon={chosen ? Check : undefined} onClick={onChoose} disabled={!link}>
           {chosen ? "Chosen" : "Use for post"}
         </Button>
       </div>
@@ -58,7 +66,7 @@ export default function DetailsStep({ draft, update, go }) {
       if (current.chosen === match.key) return { chosen: null };
       const previous = groups.flatMap((g) => g.results).find((m) => m.key === current.chosen);
       const form = { ...current.form };
-      if (!form.realUrl || form.realUrl === previous?.url) form.realUrl = match.url;
+      if (!form.realUrl || form.realUrl === previous?.url || form.realUrl === webLink(previous?.url)) form.realUrl = webLink(match.url);
       if (match.title && (!form.title || form.title === previous?.title)) form.title = match.title;
       return { chosen: match.key, form };
     });
