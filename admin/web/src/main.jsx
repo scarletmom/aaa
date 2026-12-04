@@ -28,6 +28,7 @@ import CategoryEditor from "./pages/CategoryEditor.jsx";
 import Editor from "./pages/Editor.jsx";
 import Visits from "./pages/Visits.jsx";
 import Settings from "./pages/Settings.jsx";
+import Workspaces from "./pages/Workspaces.jsx";
 import Users from "./pages/Users.jsx";
 import Shorts from "./pages/Shorts.jsx";
 import ShortEditor from "./pages/ShortEditor.jsx";
@@ -62,6 +63,7 @@ const router = createBrowserRouter(
         <Route path="/visits" element={<Visits />} />
         <Route path="/workflows" element={<Workflows />} />
         <Route path="/variables" element={<Variables />} />
+        <Route path="/workspaces" element={<Workspaces />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="/workflows/:id" element={<Editor />} />

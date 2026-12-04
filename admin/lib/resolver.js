@@ -2,16 +2,19 @@ const store = require("./store");
 const { runWorkflow, inputSettings } = require("./engine");
 const { matchUrl, qualitiesOf, episodesOf } = require("./helpers");
 const { usedFor } = require("./usage");
+const context = require("./context");
 
 const MAX_CACHE_ENTRIES = 2000;
-const cache = new Map();
+const cacheOf = () => context.current().local("resolverCache", () => new Map());
 
 function forgetCache(workflowId) {
+  const cache = cacheOf();
   for (const key of cache.keys()) if (key.startsWith(`${workflowId}:`)) cache.delete(key);
 }
 
 async function run(workflow, input, mode) {
   const { cacheSeconds } = inputSettings(workflow);
+  const cache = cacheOf();
   const key = `${workflow.id}:${JSON.stringify(input)}`;
   const hit = cache.get(key);
   if (cacheSeconds > 0 && hit && hit.expiresAt > Date.now()) return { ...hit.execution, cached: true };

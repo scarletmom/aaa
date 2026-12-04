@@ -1,4 +1,6 @@
-const { configured, getPool } = require("./db");
+const db = require("./db");
+
+const { getPool, oncePerDatabase } = db;
 
 // The API server joins on this to hand the sites the small copy of a thumbnail; it creates the same table.
 const CREATE_THUMBNAIL_SIZES = `
@@ -17,16 +19,7 @@ const MAX_URL_LENGTH = 2048;
 
 const httpUrl = (value) => (typeof value === "string" && /^https?:\/\//i.test(value.trim()) ? value.trim() : "");
 
-let tableReady = null;
-function ensureTable() {
-  tableReady ||= getPool()
-    .query(CREATE_THUMBNAIL_SIZES)
-    .catch((err) => {
-      tableReady = null;
-      throw err;
-    });
-  return tableReady;
-}
+const ensureTable = oncePerDatabase(() => getPool().query(CREATE_THUMBNAIL_SIZES));
 
 function firstUrl(result, keys) {
   if (!result || typeof result !== "object") return "";
@@ -46,7 +39,7 @@ const smallOf = (column) => `(SELECT small_url FROM thumbnail_sizes WHERE url_ha
 
 /** Records the pair so every post, short or Terabox video using `fullUrl` as its thumbnail gets `smallUrl` in lists. */
 async function remember(fullUrl, smallUrl) {
-  if (!configured || !fullUrl || !smallUrl || fullUrl === smallUrl) return;
+  if (!db.configured || !fullUrl || !smallUrl || fullUrl === smallUrl) return;
   if (fullUrl.length > MAX_URL_LENGTH || smallUrl.length > MAX_URL_LENGTH) return;
   await ensureTable();
   await getPool().query(

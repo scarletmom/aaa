@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Check, CircleCheck, Copy, ExternalLink, PencilLine, Send } from "lucide-react";
 import { absoluteUrl, failureMessage, looksLikeVideo, runReelStep, selectedMedia } from "../lib/reels.js";
 import { postPath } from "../lib/content.js";
+import { isPrivateMediaUrl } from "../lib/workspace.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea } from "../ui/form.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
@@ -22,7 +23,7 @@ export default function ShareStep({ draft, update, onClose }) {
   const chosenIndex = items.findIndex((item) => absoluteUrl(item.url) === mediaUrl);
   const chosen = items[chosenIndex] || null;
   const mediaType = chosen?.type || (mediaUrl && looksLikeVideo(mediaUrl) ? "video" : "");
-  const isPrivateFile = chosen?.url.startsWith("/media/");
+  const isPrivateFile = isPrivateMediaUrl(chosen?.url);
 
   const set = (patch) => {
     update((current) => ({ share: { ...current.share, ...patch } }));

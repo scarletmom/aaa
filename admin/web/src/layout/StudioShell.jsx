@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DropdownMenu } from "radix-ui";
-import { ArrowLeft, Clapperboard, LogOut, Menu as MenuIcon, Plus, Search, SquarePlay, Tags, Workflow, X } from "lucide-react";
-import { signOut } from "../lib/api.js";
+import { ArrowLeft, Check, ChevronsUpDown, Clapperboard, Layers, LogOut, Menu as MenuIcon, Plus, Search, SquarePlay, Tags, Workflow, X } from "lucide-react";
+import { api, signOut } from "../lib/api.js";
+import { switchWorkspace, workspaceId } from "../lib/workspace.js";
 import { useSite } from "../lib/site.js";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { createWorkflow, workflowPath } from "../lib/workflow.js";
@@ -129,6 +130,58 @@ function AccountMenu({ site }) {
   );
 }
 
+// Which project this tab works in; switching reloads the page in the other workspace.
+function WorkspaceSwitcher({ site }) {
+  const navigate = useNavigate();
+  const [list, setList] = useState(null);
+  const current = workspaceId();
+
+  const load = (open) => {
+    if (open)
+      api("/api/workspaces")
+        .then((data) => setList(data.workspaces))
+        .catch(() => setList([]));
+  };
+
+  return (
+    <DropdownMenu.Root onOpenChange={load}>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" className="ws-switcher" aria-label={`Workspace: ${site}`}>
+          <span className="ws-switcher-name">{site}</span>
+          <ChevronsUpDown size={14} strokeWidth={1.75} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className="menu ws-menu" align="start" sideOffset={8}>
+          <DropdownMenu.Label className="ws-menu-label">Workspaces</DropdownMenu.Label>
+          {list === null && <div className="ws-menu-loading">Loading…</div>}
+          {list?.map((workspace) => (
+            <DropdownMenu.Item
+              key={workspace.id}
+              className="menu-item"
+              disabled={Boolean(workspace.error)}
+              onSelect={() => workspace.id !== current && switchWorkspace(workspace.id)}
+            >
+              <SiteAvatar name={workspace.name} size="xs" />
+              <span className="ws-menu-name">{workspace.name}</span>
+              {workspace.id === current && <Check size={16} strokeWidth={2} className="ws-menu-check" />}
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="menu-separator" />
+          <DropdownMenu.Item className="menu-item" onSelect={() => navigate("/workspaces?new=1")}>
+            <Plus size={16} strokeWidth={1.5} className="menu-icon" />
+            New workspace
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className="menu-item" onSelect={() => navigate("/workspaces")}>
+            <Layers size={16} strokeWidth={1.5} className="menu-icon" />
+            Manage workspaces
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 // Kept outside the component so a tab still remembers its page after a trip to the full-screen workflow editor.
 const lastByGroup = {};
 
@@ -233,6 +286,7 @@ export default function StudioShell() {
               </Tip>
             )}
             <Logo />
+            {!isPhone && <WorkspaceSwitcher site={site} />}
             <div className="studio-header-center">{!bareHeader && <HeaderSearch />}</div>
             {bareHeader && <div className="page-header-end" ref={setActionsSlot} />}
             {isPhone && <SectionToggle />}

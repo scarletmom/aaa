@@ -13,8 +13,8 @@ const postImport = require("./postImport");
 
 const {
   HTTP_URL,
-  SITE_URL,
-  BLOGSITE_URL,
+  siteUrl,
+  blogsiteUrl,
   TERABOX_KEY,
   TERABOX_DURATION,
   InputError,
@@ -91,8 +91,8 @@ const router = express.Router();
 router.get("/site", (req, res) =>
   res.json({
     database: db.configured,
-    siteUrl: SITE_URL,
-    blogsiteUrl: BLOGSITE_URL,
+    siteUrl: siteUrl(),
+    blogsiteUrl: blogsiteUrl(),
   })
 );
 

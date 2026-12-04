@@ -30,15 +30,7 @@ class DraftError extends Error {
   }
 }
 
-let tableReady = null;
-function ensureTable() {
-  tableReady ||= Promise.all([db.getPool().query(CREATE_TABLE), thumbnailSizes.ensureTable()])
-    .catch((err) => {
-      tableReady = null;
-      throw err;
-    });
-  return tableReady;
-}
+const ensureTable = db.oncePerDatabase(() => Promise.all([db.getPool().query(CREATE_TABLE), thumbnailSizes.ensureTable()]));
 
 // The same reel shared as /reel/, /reels/ or /p/, with or without tracking parameters, is one draft.
 function reelKey(url) {

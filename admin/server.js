@@ -16,7 +16,7 @@ const { publicTypes, responseValue } = require("./lib/nodes");
 const { seedWorkflows } = require("./lib/seed");
 const siteRoutes = require("./lib/site/routes");
 const { run, forgetCache, resolveUrl } = require("./lib/resolver");
-const { MEDIA_DIR } = require("./lib/storage");
+const storage = require("./lib/storage");
 const { usedFor, usageOf, deliveryProblems } = require("./lib/usage");
 const { MAX_FILE_BYTES, mimeFromName } = require("./lib/files");
 const reels = require("./lib/reels");
@@ -25,13 +25,15 @@ const reelDrafts = require("./lib/reelDrafts");
 const siteDb = require("./lib/site/db");
 const thumbnailSizes = require("./lib/site/thumbnailSizes");
 const variables = require("./lib/variables");
+const context = require("./lib/context");
+const workspaces = require("./lib/workspaces");
 
 const lockReason = (id) => reels.lockReason(id) || terabox.lockReason(id);
 
 const PORT = Number(process.env.PORT) || 5678;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const API_TOKEN = process.env.API_TOKEN || "";
-const SITE_NAME = process.env.SITE_NAME || "My website";
+const WORKSPACE_HEADER = "x-workspace";
 const SESSION_COOKIE = "linkproxy_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -171,9 +173,13 @@ app.get("/healthz", (req, res) =>
   res.json({ ok: true, workflows: store.workflowCount() }),
 );
 
-app.get("/api/auth/session", (req, res) =>
-  res.json({ authenticated: hasSession(req), site: SITE_NAME }),
-);
+// Names the tab's workspace only once signed in, so the sign-in page doesn't reveal the list.
+function sessionInfo(req, authenticated) {
+  const workspace = (authenticated && workspaces.find(req.get(WORKSPACE_HEADER))) || context.defaultWorkspace;
+  return { authenticated, site: workspace.name, workspace: workspace.id };
+}
+
+app.get("/api/auth/session", (req, res) => res.json(sessionInfo(req, hasSession(req))));
 
 app.post("/api/auth/login", (req, res) => {
   if (tooManyFailures(req.ip))
@@ -187,7 +193,7 @@ app.post("/api/auth/login", (req, res) => {
   loginFailures.delete(req.ip);
   const expires = String(Date.now() + SESSION_TTL_MS);
   setSessionCookie(req, res, `${expires}.${sign(expires)}`, SESSION_TTL_MS);
-  res.json({ authenticated: true, site: SITE_NAME });
+  res.json(sessionInfo(req, true));
 });
 
 app.post("/api/auth/logout", (req, res) => {
@@ -196,6 +202,35 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 app.use("/api", requireAdmin);
+
+// ---- Workspaces (kept outside any one workspace, so a broken one can still be fixed or left) ----
+
+const workspaceRoute = (fn) => async (req, res, next) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (err instanceof workspaces.WorkspaceError) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+};
+
+app.get("/api/workspaces", (req, res) =>
+  res.json({ workspaces: workspaces.list(), setupProblem: workspaces.setupProblem() }),
+);
+
+app.post("/api/workspaces", workspaceRoute(async (req, res) => {
+  res.status(201).json(await workspaces.create(req.body || {}));
+}));
+
+app.put("/api/workspaces/:id", workspaceRoute(async (req, res) => {
+  res.json(await workspaces.update(req.params.id, req.body || {}));
+}));
+
+app.delete("/api/workspaces/:id", workspaceRoute(async (req, res) => {
+  res.json({ removed: await workspaces.remove(req.params.id) });
+}));
+
+app.use("/api", workspaces.scope((req) => req.get(WORKSPACE_HEADER)));
 app.use("/api", siteRoutes);
 app.get("/api/node-types", (req, res) => res.json(publicTypes()));
 app.get("/api/workflows", (req, res) => {
@@ -617,7 +652,10 @@ async function multipartInput(req) {
   return input;
 }
 
-app.all("/hook/:slug", requireToken, async (req, res) => {
+// /hook, /resolve and /media answer for the default workspace at the root and for another at /ws/<id>/….
+const publicRoutes = express.Router();
+
+publicRoutes.all("/hook/:slug", requireToken, async (req, res) => {
   const workflow = store.bySlug(req.params.slug);
   if (!workflow || !workflow.active)
     return res.status(404).json({ error: "No active workflow at this path" });
@@ -637,7 +675,7 @@ app.all("/hook/:slug", requireToken, async (req, res) => {
 });
 
 // Signer replacement: picks the first active workflow whose Input node matches the URL.
-app.all("/resolve", requireToken, async (req, res) => {
+publicRoutes.all("/resolve", requireToken, async (req, res) => {
   const input = {
     ...req.query,
     ...(req.body && typeof req.body === "object" ? req.body : {}),
@@ -663,11 +701,16 @@ app.all("/resolve", requireToken, async (req, res) => {
 });
 
 // Downloaded videos and frames, behind the same login as the editor.
-app.use("/media", requireAdmin, express.static(MEDIA_DIR, { index: false }));
+publicRoutes.use("/media", requireAdmin, (req, res, next) =>
+  context.current().local("mediaStatic", () => express.static(storage.mediaDir(), { index: false }))(req, res, next),
+);
+
+app.use("/ws/:workspace", workspaces.scope((req) => req.params.workspace), publicRoutes);
+app.use("/", publicRoutes);
 
 const WEB_DIR = path.join(__dirname, "web", "dist");
 app.use("/", express.static(WEB_DIR, { index: false }));
-app.get(/^\/(?!api\/|hook\/|resolve|media\/)/, (req, res) =>
+app.get(/^\/(?!api\/|hook\/|resolve|media\/|ws\/)/, (req, res) =>
   res.sendFile(
     path.join(WEB_DIR, "index.html"),
     (err) =>
@@ -690,12 +733,13 @@ configureEngine({
 });
 
 async function start() {
-  const storage = await store.init();
-  await variables.init();
+  await workspaces.ready(context.defaultWorkspace);
   await seedWorkflows(store);
+  // Without the list only the default workspace opens; the rest of the dashboard keeps working.
+  await workspaces.init().catch((err) => console.error(`Workspaces couldn't be loaded: ${err.message}`));
   app.listen(PORT, () => {
     console.log(
-      `linkproxy on http://localhost:${PORT} (workflows stored in ${storage})`,
+      `linkproxy on http://localhost:${PORT} (workflows stored in ${context.defaultWorkspace.connection ? "mysql" : "files"})`,
     );
   });
 }

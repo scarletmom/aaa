@@ -2,16 +2,16 @@
 // which stays out of the database, so a copy of the database alone can't reveal any value.
 const fs = require("node:fs");
 const path = require("node:path");
-const crypto = require("node:crypto");
 const db = require("./site/db");
+const context = require("./context");
+const { masterKey, encrypt, decrypt } = require("./secretBox");
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
-const FILE = path.join(DATA_DIR, "variables.json");
+const dataDir = () => context.current().dataDir;
+const file = () => path.join(dataDir(), "variables.json");
 const NAME_RULE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const MAX_VALUE_LENGTH = 16 * 1024;
 // Shorter values would mask ordinary words in run history.
 const MIN_REDACT_LENGTH = 6;
-const FORMAT = "v1";
 
 const CREATE_TABLE = `
 CREATE TABLE IF NOT EXISTS workflow_variables (
@@ -28,41 +28,17 @@ class VariableError extends Error {
   }
 }
 
-// Any passphrase works; hashing it gives the 32 bytes AES-256 needs.
-function masterKey() {
-  const raw = String(process.env.SECRETS_KEY || "").trim();
-  return raw ? crypto.createHash("sha256").update(raw).digest() : null;
-}
-
-// The name is authenticated data, so a value moved onto another name fails to decrypt.
-function encrypt(name, value, key) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(Buffer.from(name));
-  const data = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return [FORMAT, iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
-}
-
-function decrypt(name, blob, key) {
-  const [format, iv, tag, data] = String(blob).split(":");
-  if (format !== FORMAT || !data) throw new Error("Unknown format");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
-  decipher.setAAD(Buffer.from(name));
-  decipher.setAuthTag(Buffer.from(tag, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
-}
-
 const fileBackend = {
   async load() {
-    if (!fs.existsSync(FILE)) return [];
-    const saved = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    if (!fs.existsSync(file())) return [];
+    const saved = JSON.parse(fs.readFileSync(file(), "utf8"));
     return Object.entries(saved).map(([name, row]) => ({ name, value: row.value, updatedAt: row.updatedAt }));
   },
   async writeAll(rows) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = `${FILE}.tmp`;
+    fs.mkdirSync(dataDir(), { recursive: true });
+    const tmp = `${file()}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries([...rows].map(([name, row]) => [name, { value: row.value, updatedAt: row.updatedAt }])), null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, FILE);
+    fs.renameSync(tmp, file());
   },
   async write(name, row, rows) {
     await this.writeAll(rows);
@@ -89,13 +65,13 @@ const dbBackend = {
   },
 };
 
-const backend = db.configured ? dbBackend : fileBackend;
+const backend = () => (db.configured ? dbBackend : fileBackend);
 
-// name -> { value: encrypted blob, updatedAt }, and name -> decrypted value for the ones the key opens.
-const rows = new Map();
-let plain = new Map();
+// rows: name -> { value: encrypted blob, updatedAt }; plain: name -> decrypted value for the ones the key opens.
+const state = () => context.current().local("variables", () => ({ rows: new Map(), plain: new Map() }));
 
 function decryptAll() {
+  const { rows } = state();
   const key = masterKey();
   const next = new Map();
   if (key) {
@@ -107,11 +83,12 @@ function decryptAll() {
       }
     }
   }
-  plain = next;
+  state().plain = next;
 }
 
 async function init() {
-  const loaded = await backend.load();
+  const loaded = await backend().load();
+  const { rows } = state();
   rows.clear();
   for (const row of loaded) rows.set(row.name, { value: row.value, updatedAt: row.updatedAt });
   decryptAll();
@@ -129,16 +106,18 @@ async function set(name, value) {
   if (!text) throw new VariableError("Value can't be empty.");
   if (text.length > MAX_VALUE_LENGTH) throw new VariableError("Value is over 16 KB.");
   const row = { value: encrypt(name, text, key), updatedAt: new Date().toISOString() };
+  const { rows, plain } = state();
   rows.set(name, row);
-  await backend.write(name, row, rows);
+  await backend().write(name, row, rows);
   plain.set(name, text);
 }
 
 async function remove(name) {
+  const { rows, plain } = state();
   if (!rows.has(name)) return false;
   rows.delete(name);
   plain.delete(name);
-  await backend.delete(name, rows);
+  await backend().delete(name, rows);
   return true;
 }
 
@@ -149,15 +128,17 @@ function hint(value) {
 }
 
 function list() {
+  const { rows, plain } = state();
   return [...rows.entries()]
     .map(([name, row]) => ({ name, hint: hint(plain.get(name)), readable: plain.has(name), updatedAt: row.updatedAt }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const values = () => Object.fromEntries(plain);
+const values = () => Object.fromEntries(state().plain);
 const configured = () => Boolean(masterKey());
 
 function redactText(text) {
+  const { plain } = state();
   let out = String(text);
   for (const [name, value] of plain) {
     if (value.length >= MIN_REDACT_LENGTH && out.includes(value)) out = out.split(value).join(`[${name}]`);
@@ -167,7 +148,7 @@ function redactText(text) {
 
 // Copies the value with every variable's text replaced by its name, for run history and error messages.
 function redact(value) {
-  if (!plain.size) return value;
+  if (!state().plain.size) return value;
   if (typeof value === "string") return redactText(value);
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v)]));

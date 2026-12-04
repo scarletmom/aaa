@@ -1,4 +1,4 @@
-const { getPool } = require("./db");
+const { getPool, oncePerDatabase } = require("./db");
 const thumbnailSizes = require("./thumbnailSizes");
 
 // The API server creates the same table; whichever starts first on a database makes it.
@@ -29,15 +29,7 @@ async function createTable() {
     });
 }
 
-let tableReady = null;
-function ensureTable() {
-  tableReady ||= createTable()
-    .catch((err) => {
-      tableReady = null;
-      throw err;
-    });
-  return tableReady;
-}
+const ensureTable = oncePerDatabase(createTable);
 
 const SELECT = `SELECT id, video_key, title, terabox_url, thumbnail, ${thumbnailSizes.smallOf("thumbnail")} AS thumbnail_small,
   duration, views, created_at, updated_at FROM terabox_videos`;

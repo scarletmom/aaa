@@ -892,7 +892,7 @@ const post = {
   async execute(params) {
     // Loaded here because the site modules reach back into the workflow engine.
     const db = require("./site/db");
-    const { createPost, InputError, SITE_URL } = require("./site/inputs");
+    const { createPost, InputError, siteUrl } = require("./site/inputs");
     if (!db.configured) throw new Error("The website database is not configured, so posts can't be created");
     const text = (value) => (value == null ? "" : String(value));
     try {
@@ -907,7 +907,7 @@ const post = {
         duration: text(params.duration),
         postTag: text(params.postTag),
       });
-      return { ...created, viewUrl: SITE_URL ? `${SITE_URL}/r/${encodeURIComponent(created.postTag)}` : "" };
+      return { ...created, viewUrl: siteUrl() ? `${siteUrl()}/r/${encodeURIComponent(created.postTag)}` : "" };
     } catch (err) {
       if (err instanceof InputError) throw new Error(Object.entries(err.errors).map(([field, message]) => `${field}: ${message}`).join("; "));
       throw err;

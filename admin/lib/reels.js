@@ -179,9 +179,9 @@ const MAX_FRAME_WIDTH = 1920;
 // Server-side fallback for a frame the browser can't read from a cross-origin video.
 async function grabFrame(video, time) {
   const text = String(video || "").trim();
+  const relative = storage.mediaPathOf(text);
   let source;
-  if (text.startsWith("/media/")) {
-    const relative = decodeURIComponent(text.slice("/media/".length).split(/[?#]/)[0]);
+  if (relative !== null) {
     source = storage.absolutePath(relative);
   } else if (/^https?:\/\//i.test(text)) {
     source = text;

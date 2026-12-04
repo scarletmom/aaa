@@ -448,6 +448,10 @@
   background: #2f80ed;
 }
 
+.tone-green {
+  background: #1f9d63;
+}
+
 .settings-label {
   flex: 1;
   min-width: 0;

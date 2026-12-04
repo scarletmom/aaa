@@ -3,11 +3,12 @@ const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
-const MEDIA_DIR = path.resolve(DATA_DIR, "media");
+const context = require("./context");
+
+const mediaDir = (workspace = context.current()) => path.join(workspace.dataDir, "media");
 
 // A saved file travels between steps as this small reference instead of base64,
-// so videos of any size fit in run records. `url` is served behind the admin login.
+// so videos of any size fit in run records. `url` is served behind the admin login, under the workspace's prefix.
 const isRef = (value) => Boolean(value && typeof value === "object" && value.ref === "media" && typeof value.path === "string");
 
 function cleanSegment(value) {
@@ -24,8 +25,9 @@ function cleanFolder(folder) {
 }
 
 function absolutePath(relative) {
-  const absolute = path.resolve(MEDIA_DIR, relative);
-  if (!absolute.startsWith(MEDIA_DIR + path.sep)) throw new Error(`Path is outside the media folder: ${relative}`);
+  const root = mediaDir();
+  const absolute = path.resolve(root, relative);
+  if (!absolute.startsWith(root + path.sep)) throw new Error(`Path is outside the media folder: ${relative}`);
   return absolute;
 }
 
@@ -35,7 +37,7 @@ function toRef(relative, { mimeType, size }) {
   return {
     ref: "media",
     path: relative,
-    url: `/media/${relative.split("/").map(encodeURIComponent).join("/")}`,
+    url: `${context.current().pathPrefix}/media/${relative.split("/").map(encodeURIComponent).join("/")}`,
     fileName: path.basename(relative),
     mimeType: mimeType || "application/octet-stream",
     size,
@@ -93,4 +95,11 @@ function refForExisting(relative, mimeType) {
   return toRef(relative, { mimeType, size: fs.statSync(absolutePath(relative)).size });
 }
 
-module.exports = { MEDIA_DIR, isRef, pathOf, cleanFolder, reservePath, absolutePath, saveBuffer, saveStream, refForExisting };
+// The relative path of a /media/… (or /ws/<id>/media/…) URL of the current workspace, or null.
+function mediaPathOf(url) {
+  const prefix = `${context.current().pathPrefix}/media/`;
+  const text = String(url || "");
+  return text.startsWith(prefix) ? decodeURIComponent(text.slice(prefix.length).split(/[?#]/)[0]) : null;
+}
+
+module.exports = { mediaDir, mediaPathOf, isRef, pathOf, cleanFolder, reservePath, absolutePath, saveBuffer, saveStream, refForExisting };

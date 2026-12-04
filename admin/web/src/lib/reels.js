@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { isPrivateMediaUrl } from "./workspace.js";
 
 export const STEPS = [
   { key: "reel", label: "Reel" },
@@ -142,7 +143,7 @@ export async function runReelStep(step, input, { signal } = {}) {
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value) => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
-const isUsableUrl = (value) => /^https?:\/\//i.test(value) || value.startsWith("/media/");
+const isUsableUrl = (value) => /^https?:\/\//i.test(value) || isPrivateMediaUrl(value);
 
 // Workflows are wired by hand, so accept the first sensible key rather than one exact shape.
 export function pickUrl(result, keys) {

@@ -1,4 +1,4 @@
-const { getPool, transaction } = require("./db");
+const { getPool, transaction, oncePerDatabase } = require("./db");
 const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
@@ -21,28 +21,20 @@ const ADDED_COLUMNS = [
   ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
 ];
 
-let schemaReady = null;
-
-function ensureSchema() {
-  schemaReady ||= (async () => {
-    const [rows] = await getPool().query(
-      "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources'"
-    );
-    const present = new Set(rows.map((row) => row.name));
-    for (const [name, definition] of ADDED_COLUMNS) {
-      if (present.has(name)) continue;
-      await getPool()
-        .query(`ALTER TABLE resources ADD COLUMN ${name} ${definition}`)
-        .catch((err) => {
-          if (err.code !== "ER_DUP_FIELDNAME") throw err;
-        });
-    }
-  })().catch((err) => {
-    schemaReady = null;
-    throw err;
-  });
-  return schemaReady;
-}
+const ensureSchema = oncePerDatabase(async () => {
+  const [rows] = await getPool().query(
+    "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources'"
+  );
+  const present = new Set(rows.map((row) => row.name));
+  for (const [name, definition] of ADDED_COLUMNS) {
+    if (present.has(name)) continue;
+    await getPool()
+      .query(`ALTER TABLE resources ADD COLUMN ${name} ${definition}`)
+      .catch((err) => {
+        if (err.code !== "ER_DUP_FIELDNAME") throw err;
+      });
+  }
+});
 
 function slugify(value) {
   return String(value ?? "")

@@ -1,4 +1,4 @@
-const { getPool } = require("./db");
+const { getPool, oncePerDatabase } = require("./db");
 const thumbnailSizes = require("./thumbnailSizes");
 
 // The API server creates the same table; whichever starts first on a database makes it.
@@ -22,15 +22,7 @@ const SELECT = `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_secon
   ${thumbnailSizes.smallOf("s.thumbnail")} AS thumbnail_small, ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small
   FROM shorts s LEFT JOIN categories c ON c.id = s.category_id`;
 
-let tableReady = null;
-function ensureTable() {
-  tableReady ||= Promise.all([getPool().query(CREATE_SHORTS), thumbnailSizes.ensureTable()])
-    .catch((err) => {
-      tableReady = null;
-      throw err;
-    });
-  return tableReady;
-}
+const ensureTable = oncePerDatabase(() => Promise.all([getPool().query(CREATE_SHORTS), thumbnailSizes.ensureTable()]));
 
 function parseId(value) {
   const id = Number(value);

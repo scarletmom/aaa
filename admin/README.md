@@ -74,6 +74,29 @@ sections show a setup notice and Workflows keep working.
   `/visits?user=<public id>`) lists that member's visits, plus those from the same browsers while signed
   out, with every place and device they've used. Search also matches member names.
 
+## Workspaces
+
+One Studio can run several projects. Each workspace has its own MySQL database, so its posts, categories,
+shorts, Terabox videos, members, visits, workflows and variables are separate; the default workspace is the
+database in `.env`. Pick one with the switcher next to the logo (Settings → Workspaces on phones). Each tab keeps
+the workspace it was opened in, and a new tab opens the last one picked.
+
+To add one, create an empty MySQL database, then **Workspaces → New workspace** and paste its URL. Studio copies
+the default database's tables into it with no rows (link-gate's `resources` and `categories`, the videos server's
+tables and its own), adds the built-in Reel to post and Terabox workflows (unwired, as `workflows:setup` makes
+them), and saves the URL in the default database's `studio_workspaces` table, encrypted with `SECRETS_KEY`, so it
+reconnects on its own after a restart. Both `DATABASE_URL` and `SECRETS_KEY` are needed. The same TLS settings
+(`MYSQL_CA_CERT`, `MYSQL_SSL`) are used for every workspace, and a database already used by another workspace is
+refused.
+
+The project's own videos server, videos site and blogsite run as usual with their `DATABASE_URL` set to the
+workspace's database; they need no changes. Its Videos site, Blogsite and Account pepper are set on the workspace
+instead of `SITE_URL`, `BLOGSITE_URL` and `ACCOUNT_PEPPER`. Its webhooks answer at `/ws/<id>/hook/<slug>` and
+`/ws/<id>/resolve`, and its saved files are kept in `data/workspaces/<id>/media` and served at `/ws/<id>/media/`.
+`WF_` variables from the environment are readable by every workspace; Variables page values belong to one.
+**Remove from list** forgets a workspace without touching its database or files, so adding the same URL again
+brings it back.
+
 link-gate caches public pages in memory and only its own writes clear that cache, so after an edit
 here its pages can lag for up to about 10 minutes.
 

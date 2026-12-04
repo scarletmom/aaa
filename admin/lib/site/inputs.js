@@ -1,6 +1,7 @@
 const posts = require("./posts");
 const categories = require("./categories");
 const { parseDuration, probeDuration } = require("./media");
+const context = require("../context");
 
 const HTTP_URL = /^https?:\/\//i;
 
@@ -18,20 +19,8 @@ function canonicalTeraboxUrl(value) {
   }
 }
 
-function origin(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return "";
-  try {
-    const url = new URL(HTTP_URL.test(value) ? value : `https://${value}`);
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return "";
-  }
-}
-
-const SITE_URL = origin(process.env.SITE_URL);
-// Kept with its path, as the blogsite may be served from a subfolder.
-const BLOGSITE_URL = HTTP_URL.test(process.env.BLOGSITE_URL || "") ? process.env.BLOGSITE_URL.trim().replace(/\/+$/, "") : "";
+const siteUrl = () => context.current().siteUrl;
+const blogsiteUrl = () => context.current().blogsiteUrl;
 
 const trim = (value, max) => String(value ?? "").trim().slice(0, max);
 const isOn = (value) => value === true || value === 1 || /^(true|1|yes|on)$/i.test(trim(value, 8));
@@ -97,8 +86,8 @@ async function createPost(body) {
 
 module.exports = {
   HTTP_URL,
-  SITE_URL,
-  BLOGSITE_URL,
+  siteUrl,
+  blogsiteUrl,
   TERABOX_KEY,
   TERABOX_DURATION,
   InputError,

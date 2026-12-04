@@ -2,6 +2,7 @@
 // changes only role and pro_until, the same two columns the server's Pro checkout writes.
 const crypto = require("node:crypto");
 const { getPool } = require("./db");
+const context = require("../context");
 
 const ROLES = ["member", "member-lite", "member-pro"];
 const PAGE_SIZE = 50;
@@ -17,7 +18,7 @@ class AccountError extends Error {
 }
 
 // Only with the server's ACCOUNT_PEPPER can a login number be turned into the key the table stores.
-const pepper = () => String(process.env.ACCOUNT_PEPPER || "").trim();
+const pepper = () => context.current().accountPepper;
 const keyFor = (accountNumber) => crypto.createHmac("sha256", pepper()).update(accountNumber.toLowerCase()).digest("hex");
 
 // A bought Pro pass that has ended counts as Member Lite; the server rewrites the row the next time the member signs in.

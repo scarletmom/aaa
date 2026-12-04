@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { SIGNED_OUT_EVENT, api } from "../lib/api.js";
 import { SiteContext } from "../lib/site.js";
+import { rememberWorkspace, workspaceId } from "../lib/workspace.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 
 function Mark() {
@@ -77,6 +78,7 @@ export function AuthGate({ children }) {
 
   const accept = (session) => {
     if (session?.site) setSite(session.site);
+    if (session?.authenticated) rememberWorkspace(session.workspace);
     setState(session?.authenticated ? "in" : "out");
   };
 
@@ -103,7 +105,7 @@ export function AuthGate({ children }) {
   if (state === "checking") return null;
 
   return (
-    <SiteContext.Provider value={{ name: site }}>
+    <SiteContext.Provider value={{ name: site, workspace: workspaceId() }}>
       {mounted && children}
       {state === "out" && (
         <div className={mounted ? "login-screen login-overlay" : "login-screen"}>

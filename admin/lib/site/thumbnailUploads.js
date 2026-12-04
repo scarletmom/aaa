@@ -4,6 +4,7 @@ const { runWorkflow } = require("../engine");
 const { responseValue } = require("../nodes");
 const { loadFile } = require("../files");
 const thumbnailSizes = require("./thumbnailSizes");
+const context = require("../context");
 
 // Imported thumbnails are re-hosted through the same "Upload thumbnail" workflow Reel to post uses.
 const WORKFLOW_ID = reels.STEPS.thumbnail.id;
@@ -32,8 +33,14 @@ async function upload(thumbnail, mode) {
 /**
  * A background queue that uploads imported thumbnails to our image host and hands each hosted URL
  * to `replaceThumbnail(id, original, hosted)`. Progress lives in memory, so a restart drops what hasn't started.
+ * Each workspace has its own queue, and its jobs run in that workspace.
  */
 function createThumbnailUploads({ name, replaceThumbnail }) {
+  const queueOf = () => context.current().local(`thumbnailUploads:${name}`, () => createQueue({ name, replaceThumbnail }));
+  return { enqueue: (items) => queueOf().enqueue(items), status: () => queueOf().status() };
+}
+
+function createQueue({ name, replaceThumbnail }) {
   const queue = [];
   const progress = { queued: 0, uploaded: 0, failed: 0, lastError: "", stopped: false };
   let running = 0;

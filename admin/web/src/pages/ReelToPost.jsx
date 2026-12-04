@@ -12,9 +12,11 @@ import PostStep from "../reels/PostStep.jsx";
 import ShareStep from "../reels/ShareStep.jsx";
 import { useReelSync } from "../reels/useReelSync.js";
 import { HeaderActions, usePageHeader } from "../layout/headerBack.jsx";
+import { DEFAULT_WORKSPACE, workspaceId } from "../lib/workspace.js";
 
 // This tab's copy of the draft, so a refresh is instant; a saved reel is then refreshed from the database.
-const DRAFT_KEY = "studio:reel-draft";
+// Drafts are saved in the workspace's database, so each workspace keeps its own open draft.
+const DRAFT_KEY = workspaceId() === DEFAULT_WORKSPACE ? "studio:reel-draft" : `studio:reel-draft:${workspaceId()}`;
 
 function readDraft() {
   try {
