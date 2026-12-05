@@ -240,7 +240,7 @@ app.get("/api/workflows", (req, res) => {
       lastRuns.set(execution.workflowId, execution);
   res.json(
     store.list().map((workflow) => {
-      const { id, name, slug, active, updatedAt } = workflow;
+      const { id, name, slug, active, createdAt, updatedAt } = workflow;
       const lockedBy = lockReason(id);
       const usage = usageOf(workflow);
       const { matchType, matchValue } = inputSettings(workflow);
@@ -251,6 +251,7 @@ app.get("/api/workflows", (req, res) => {
         slug,
         active,
         usage,
+        createdAt,
         updatedAt,
         lockedBy,
         match:

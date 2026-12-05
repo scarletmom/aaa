@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { Copy, Ellipsis, Lock, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { USAGES, createWorkflow, iconFor, relativeTime, usageOf, workflowPath } from "../lib/workflow.js";
-import { Button, Switch, TextInput, Tip } from "../ui/controls.jsx";
+import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
@@ -16,6 +16,18 @@ const TABS = [
   { value: "delivery", label: "Delivery" },
   { value: "pipeline", label: "Pipeline" },
 ];
+
+const time = (iso) => (iso ? new Date(iso).getTime() : 0);
+const byNewest = (a, b) => time(b.createdAt) - time(a.createdAt) || a.name.localeCompare(b.name);
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+const SORTS = {
+  newest: { label: "Newest first", compare: byNewest },
+  oldest: { label: "Oldest first", compare: (a, b) => -byNewest(a, b) },
+  updated: { label: "Recently updated", compare: (a, b) => time(b.updatedAt) - time(a.updatedAt) || byNewest(a, b) },
+  "last-run": { label: "Recently run", compare: (a, b) => time(b.lastRun?.startedAt) - time(a.lastRun?.startedAt) || byNewest(a, b) },
+  "name-asc": { label: "Name A–Z", compare: (a, b) => byName(a, b) || byNewest(a, b) },
+  "name-desc": { label: "Name Z–A", compare: (a, b) => byName(b, a) || byNewest(a, b) },
+};
 
 const inTab = (workflow, tab) => {
   if (tab === "active") return workflow.active;
@@ -75,7 +87,17 @@ export default function Workflows() {
   const { confirm, toast } = useFeedback();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") || "";
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const sort = SORTS[params.get("sort")] ? params.get("sort") : "newest";
+  const setParam = (key, value, fallback = "") =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (value && value !== fallback) updated.set(key, value);
+        else updated.delete(key);
+        return updated;
+      },
+      { replace: true }
+    );
   const [workflows, setWorkflows] = useState(null);
   const [filter, setFilter] = useState("all");
   const [creating, setCreating] = useState(false);
@@ -91,11 +113,13 @@ export default function Workflows() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (workflows || []).filter((w) => {
-      if (!inTab(w, filter)) return false;
-      return !q || w.name.toLowerCase().includes(q) || w.slug.includes(q) || w.match?.value.toLowerCase().includes(q);
-    });
-  }, [workflows, query, filter]);
+    return (workflows || [])
+      .filter((w) => {
+        if (!inTab(w, filter)) return false;
+        return !q || w.name.toLowerCase().includes(q) || w.slug.includes(q) || w.match?.value.toLowerCase().includes(q);
+      })
+      .sort(SORTS[sort].compare);
+  }, [workflows, query, filter, sort]);
 
   const create = async () => {
     setCreating(true);
@@ -187,7 +211,14 @@ export default function Workflows() {
           placeholder="Search workflows"
           aria-label="Search workflows"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setParam("q", e.target.value)}
+        />
+        <Select
+          value={sort}
+          onChange={(value) => setParam("sort", value, "newest")}
+          className="toolbar-select"
+          aria-label="Sort"
+          options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
         />
       </div>
 
