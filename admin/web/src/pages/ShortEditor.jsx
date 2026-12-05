@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Ellipsis, Eye, EyeOff, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
-import { formatDate, formatDuration, shortPath } from "../lib/content.js";
+import { formatDate, shortPath } from "../lib/content.js";
 import { Button, Switch, TextInput } from "../ui/controls.jsx";
 import { Field, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
@@ -10,7 +10,7 @@ import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
-const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, duration: "", free: false };
+const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, free: false };
 
 function toForm(short) {
   return {
@@ -18,7 +18,6 @@ function toForm(short) {
     videoUrl: short.videoUrl,
     thumbnail: short.thumbnail || "",
     categoryId: short.categoryId ? String(short.categoryId) : NO_CATEGORY,
-    duration: formatDuration(short.durationSeconds),
     free: Boolean(short.free),
   };
 }
@@ -173,10 +172,6 @@ export default function ShortEditor() {
 
           <Field label="Category" error={errors.categoryId} hint={categories.length ? "Optional. Its name and picture show beside the short." : "No categories yet. Pick New category… to add one."}>
             <CategorySelect value={form.categoryId} onChange={(value) => set({ categoryId: value })} categories={categories} onCategoriesChange={setCategories} />
-          </Field>
-
-          <Field label="Length" htmlFor="duration" error={errors.duration} hint="e.g. 0:45. Leave blank to read it from an .m3u8 on save.">
-            <TextInput id="duration" mono value={form.duration} onChange={(e) => set({ duration: e.target.value })} placeholder="Auto" />
           </Field>
 
           <Field

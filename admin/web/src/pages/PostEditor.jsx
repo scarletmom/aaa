@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "radix-ui";
 import { Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.js";
-import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
+import { duplicatePath, formatCount, formatDate, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
 import { Button, Segmented, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
@@ -24,7 +24,6 @@ const EMPTY = {
   accessLevel: "default",
   previewTag: "",
   categoryId: NO_CATEGORY,
-  duration: "",
 };
 
 const ACCESS_OPTIONS = [
@@ -45,7 +44,6 @@ function toForm(post) {
     accessLevel: post.accessLevel || "default",
     previewTag: post.previewTag || "",
     categoryId: post.categoryId ? String(post.categoryId) : NO_CATEGORY,
-    duration: formatDuration(post.durationSeconds),
   };
 }
 
@@ -374,50 +372,44 @@ export default function PostEditor() {
 
           <RealUrlField url={form.realUrl} type={form.realUrlType} runWorkflow={form.runWorkflow} onChange={set} error={errors.realUrl} note="It never appears in any page." />
 
-          <div className="form-grid">
-            <Field label="Video length" htmlFor="duration" error={errors.duration} hint="e.g. 12:34. Leave blank to read it from the .m3u8 on save.">
-              <TextInput id="duration" mono value={form.duration} onChange={(e) => set({ duration: e.target.value })} placeholder="Auto" />
-            </Field>
-
-            <Field
-              label="Post tag"
-              htmlFor="postTag"
-              error={errors.postTag}
-              hint={isNew ? "Filled from the title. Edit it to override." : "The link can't change once a post exists."}
-              actions={
-                isNew && (
-                  <Tip label="Build it from the title again">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={RefreshCw}
-                      aria-label="Generate from title"
-                      onClick={() => {
-                        autoTag.current = true;
-                        set({ postTag: uniqueTag(form.title, taken) });
-                      }}
-                    />
-                  </Tip>
-                )
-              }
-            >
-              <div className={`field-box text-input prefixed${isNew ? "" : " is-readonly"}`}>
-                <span className="mono muted">?v=</span>
-                <input
-                  id="postTag"
-                  className="mono"
-                  value={form.postTag}
-                  readOnly={!isNew}
-                  maxLength={64}
-                  spellCheck={false}
-                  onChange={(e) => {
-                    autoTag.current = false;
-                    set({ postTag: e.target.value });
-                  }}
-                />
-              </div>
-            </Field>
-          </div>
+          <Field
+            label="Post tag"
+            htmlFor="postTag"
+            error={errors.postTag}
+            hint={isNew ? "Filled from the title. Edit it to override." : "The link can't change once a post exists."}
+            actions={
+              isNew && (
+                <Tip label="Build it from the title again">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={RefreshCw}
+                    aria-label="Generate from title"
+                    onClick={() => {
+                      autoTag.current = true;
+                      set({ postTag: uniqueTag(form.title, taken) });
+                    }}
+                  />
+                </Tip>
+              )
+            }
+          >
+            <div className={`field-box text-input prefixed${isNew ? "" : " is-readonly"}`}>
+              <span className="mono muted">?v=</span>
+              <input
+                id="postTag"
+                className="mono"
+                value={form.postTag}
+                readOnly={!isNew}
+                maxLength={64}
+                spellCheck={false}
+                onChange={(e) => {
+                  autoTag.current = false;
+                  set({ postTag: e.target.value });
+                }}
+              />
+            </div>
+          </Field>
           <button type="submit" hidden />
         </div>
 
