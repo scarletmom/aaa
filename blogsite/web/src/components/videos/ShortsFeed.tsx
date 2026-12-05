@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shortUrl } from '@/lib/format';
-import type { CatalogVideo } from '@/lib/videos';
+import { isLockedShort, type CatalogVideo } from '@/lib/videos';
 import { cn } from '@/lib/cn';
-import { ChevronIcon, CrownIcon, MutedIcon, PlaySolidIcon, VolumeIcon } from '../ui/Icons';
-import { proButton, useUpgrade } from './ProOffer';
+import { ChevronIcon, CrownIcon, LockIcon, MutedIcon, PlaySolidIcon, VolumeIcon } from '../ui/Icons';
+import { ProBadge, proButton, useUpgrade } from './ProOffer';
 import { useStreamSource } from './useStreamSource';
 import { ChannelAvatar, videoStats } from './VideoCard';
 
@@ -28,29 +28,22 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 interface ShortsFeedProps {
-  /** The shorts this viewer can play. */
+  /** Every short; the ones locked for this viewer show their poster and the way to Pro. */
   shorts: CatalogVideo[];
-  /** Shorts kept for Member Pro; when there are any, the feed ends on a slide offering Pro instead of looping. */
-  lockedCount: number;
   startId: string;
 }
 
-/**
- * Full-height, one-at-a-time Shorts player. It loops through the shorts for as long as the viewer scrolls, or, when
- * some are for Member Pro only, plays the free ones and then stops on the Pro slide.
- */
-export default function ShortsFeed({ shorts, lockedCount, startId }: ShortsFeedProps) {
+/** Full-height, one-at-a-time Shorts player. It loops through the shorts for as long as the viewer scrolls. */
+export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
   const [cycle] = useState(() => startingFrom(shorts, startId));
-  const walled = lockedCount > 0;
-  const [count, setCount] = useState(walled ? cycle.length + 1 : cycle.length * 2);
+  const [count, setCount] = useState(cycle.length * 2);
   const [current, setCurrent] = useState(0);
   const [muted, setMuted] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef(current);
 
-  const onWall = (index: number) => walled && index >= cycle.length;
   const shortAt = (index: number) => cycle[index % cycle.length];
-  const currentShortId = onWall(current) ? null : shortAt(current).id;
+  const currentShortId = shortAt(current).id;
 
   const goTo = useCallback((index: number) => {
     if (index < 0) return;
@@ -71,11 +64,11 @@ export default function ShortsFeed({ shorts, lockedCount, startId }: ShortsFeedP
 
   useEffect(() => {
     currentRef.current = current;
-    if (!walled && current >= count - cycle.length) setCount((total) => total + cycle.length);
-  }, [current, count, cycle.length, walled]);
+    if (current >= count - cycle.length) setCount((total) => total + cycle.length);
+  }, [current, count, cycle.length]);
 
   useEffect(() => {
-    if (currentShortId) window.history.replaceState(null, '', shortUrl(currentShortId));
+    window.history.replaceState(null, '', shortUrl(currentShortId));
   }, [currentShortId]);
 
   useEffect(() => {
@@ -131,9 +124,7 @@ export default function ShortsFeed({ shorts, lockedCount, startId }: ShortsFeedP
         ref={feedRef}
         className="no-scrollbar h-[calc(100svh-3.5rem-1px)] snap-y max-md:h-[calc(100svh-3.5rem-1px-var(--tab-bar-h))] snap-mandatory overflow-y-auto overscroll-contain"
       >
-        {Array.from({ length: count }, (_, index) => (onWall(index) ? (
-          <ProWallSlide key="pro" index={index} freeCount={cycle.length} lockedCount={lockedCount} onRestart={() => goTo(0)} />
-        ) : (
+        {Array.from({ length: count }, (_, index) => (
           <ShortSlide
             key={index}
             index={index}
@@ -143,7 +134,7 @@ export default function ShortsFeed({ shorts, lockedCount, startId }: ShortsFeedP
             muted={muted}
             onMutedChange={setMuted}
           />
-        )))}
+        ))}
       </div>
 
       <div className="absolute top-1/2 right-0 hidden -translate-y-1/2 flex-col gap-3 md:flex">
@@ -168,40 +159,22 @@ function NavButton({ label, className, disabled = false, onClick }: { label: str
   );
 }
 
-interface ProWallSlideProps {
-  index: number;
-  freeCount: number;
-  lockedCount: number;
-  onRestart: () => void;
-}
-
-/** The end of the free shorts: the rest are for Member Pro. */
-function ProWallSlide({ index, freeCount, lockedCount, onRestart }: ProWallSlideProps) {
+/** In place of the player when a short is for Member Pro and this viewer can't play it. */
+function LockedShortOffer() {
   const upgrade = useUpgrade();
-  const more = lockedCount === 1 ? '1 more short' : `${lockedCount.toLocaleString('en-US')} more shorts`;
   return (
-    <article data-index={index} aria-labelledby="shorts-pro-title" className="flex h-full snap-start snap-always justify-center sm:py-4">
-      <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0c0a07] px-7 text-center text-white sm:aspect-[9/16] sm:w-auto sm:max-w-full sm:rounded-2xl">
-        <span aria-hidden="true" className="absolute -top-24 left-1/2 size-[420px] -translate-x-1/2 rounded-full bg-amber-400/25 blur-3xl" />
-        <span aria-hidden="true" className="absolute -bottom-32 left-1/2 size-[360px] -translate-x-1/2 rounded-full bg-amber-600/15 blur-3xl" />
-        <span className="relative grid size-16 place-items-center rounded-2xl bg-amber-400 text-black shadow-xl shadow-amber-400/25">
-          <CrownIcon size={30} />
+    <div className="absolute inset-0 grid place-items-center bg-black/45 px-6 text-center">
+      <div className="flex flex-col items-center">
+        <span className="grid size-14 place-items-center rounded-full bg-amber-400 text-black shadow-lg shadow-black/40">
+          <LockIcon size={24} />
         </span>
-        <h2 id="shorts-pro-title" className="relative mt-6 font-display text-[28px] leading-[1.1] font-bold">Shorts are for Member Pro</h2>
-        <p className="relative mt-3 max-w-[300px] text-[15px] leading-relaxed text-white/75">
-          {freeCount ? 'That was the free taste. ' : ''}Get Pro for {more}, every Pro video, and no ads.
-        </p>
-        <button type="button" onClick={upgrade} className={cn(proButton, 'relative mt-7 h-12 w-full max-w-[280px] text-[16px]')}>
-          <CrownIcon size={17} />
-          Get Member Pro
+        <p className="mt-3 text-[17px] leading-tight font-bold">This short is for Member Pro</p>
+        <button type="button" onClick={upgrade} className={cn(proButton, 'mt-4')}>
+          <CrownIcon size={16} />
+          Get Pro to watch
         </button>
-        {freeCount > 0 && (
-          <button type="button" onClick={onRestart} className="relative mt-3 h-11 px-4 text-[14.5px] font-semibold text-white/80 hover:text-white">
-            Watch the free shorts again
-          </button>
-        )}
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -216,14 +189,17 @@ interface ShortSlideProps {
 
 function ShortSlide({ index, video, near, playing, muted, onMutedChange }: ShortSlideProps) {
   const meta = videoStats(video).join(' · ');
+  const locked = isLockedShort(video);
   return (
     <article data-index={index} aria-label={video.title} className="flex h-full snap-start snap-always justify-center sm:py-4">
       <div className="relative h-full w-full overflow-hidden bg-black text-white sm:aspect-[9/16] sm:w-auto sm:max-w-full sm:rounded-2xl">
-        {near ? (
+        {near && !locked ? (
           <ShortVideo video={video} playing={playing} muted={muted} onMutedChange={onMutedChange} />
         ) : (
-          video.poster && <img src={video.poster} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+          video.poster && <img src={video.poster} alt="" loading={near ? 'eager' : 'lazy'} decoding="async" className="size-full object-contain" />
         )}
+        {locked && <LockedShortOffer />}
+        {video.pro && <ProBadge className="absolute top-3 left-3 px-2 py-0.5 text-[12.5px] shadow-sm shadow-black/40" />}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 pt-16 pb-6">
           {video.channel && (

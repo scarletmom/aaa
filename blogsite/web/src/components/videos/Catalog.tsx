@@ -16,8 +16,6 @@ interface CatalogProps {
   page: VideoPage;
   /** Shorts to break the grid up with; pages take turns showing them. */
   shorts?: CatalogVideo[];
-  /** Shorts kept for Member Pro; each shelf ends on a card offering them. */
-  lockedShorts?: number;
   channel: string;
   onChannel: (channel: string) => void;
   onPage: (page: number) => void;
@@ -95,7 +93,7 @@ function leadingChannels(channels: Channel[], chosen: string) {
   return picked ? [picked, ...first.slice(0, CHANNEL_LIMIT - 1)] : first;
 }
 
-export default function Catalog({ page, shorts = [], lockedShorts = 0, channel, onChannel, onPage, filtered, busy = false, sidebar = false }: CatalogProps) {
+export default function Catalog({ page, shorts = [], channel, onChannel, onPage, filtered, busy = false, sidebar = false }: CatalogProps) {
   const topRef = useRef<HTMLDivElement>(null);
   const leading = leadingChannels(page.channels, channel);
   const videosPerBlock = useGridColumns(sidebar) * ROWS_BETWEEN_SHELVES;
@@ -164,7 +162,7 @@ export default function Catalog({ page, shorts = [], lockedShorts = 0, channel, 
       )}
       <div aria-busy={busy} className={cn('pt-1 pb-4 transition-opacity', sidebar && 'lg:pt-4', busy && 'opacity-60')}>
         {sections.map((section) => (section.kind === 'shorts' ? (
-          <ShortsShelf key={`shorts-${section.items[0].id}`} shorts={section.items} lockedCount={lockedShorts} />
+          <ShortsShelf key={`shorts-${section.items[0].id}`} shorts={section.items} />
         ) : (
           <section key={`videos-${section.items[0].id}`} aria-label="Videos" className="pb-8">
             <div className={sidebar ? videoGridBesideSidebar : videoGrid}>

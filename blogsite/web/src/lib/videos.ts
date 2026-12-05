@@ -228,11 +228,14 @@ export async function clearHistory(token: string): Promise<void> {
 interface ApiShort {
   id: number;
   title: string;
+  /** Empty when the short is locked for this viewer. */
   videoUrl: string;
-  type: SourceType;
+  type?: SourceType;
   thumbnail: string;
   thumbnailSmall?: string;
   durationSeconds: number | null;
+  free?: boolean;
+  locked?: boolean;
   createdAt: string | null;
   category: { name: string; avatar?: string } | null;
 }
@@ -253,24 +256,20 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     views: null,
     short: true,
     duration: formatDuration(short.durationSeconds),
-    sources: [{ url: short.videoUrl, type: short.type }],
+    sources: short.locked || !short.videoUrl ? [] : [{ url: short.videoUrl, type: short.type ?? 'native' }],
     episodes: [],
-    pro: false,
+    pro: !short.free,
     freePreview: null,
   };
 }
 
-export interface ShortsList {
-  /** The shorts this viewer can play, newest first: all of them with Pro, the free ones otherwise. */
-  shorts: CatalogVideo[];
-  /** How many more there are for Member Pro. */
-  lockedCount: number;
-}
+/** A Member Pro short this viewer can't play: the API sent it without its video. */
+export const isLockedShort = (video: CatalogVideo) => video.short && video.pro && !video.sources.length;
 
-/** The live shorts this viewer can play; this page plays them itself. */
-export async function fetchShorts(token: string): Promise<ShortsList> {
-  const { shorts, lockedCount } = await apiRequest<{ shorts: ApiShort[]; lockedCount?: number }>('/api/shorts', { token });
-  return { shorts: shorts.map(shortToCatalogVideo), lockedCount: lockedCount ?? 0 };
+/** Every live short, newest first; this page plays them itself. Without Pro, the Pro ones come locked. */
+export async function fetchShorts(token: string): Promise<CatalogVideo[]> {
+  const { shorts } = await apiRequest<{ shorts: ApiShort[] }>('/api/shorts', { token });
+  return shorts.map(shortToCatalogVideo);
 }
 
 /** A finished video on the Terabox Videos page; its share link is resolved like a pasted one. */

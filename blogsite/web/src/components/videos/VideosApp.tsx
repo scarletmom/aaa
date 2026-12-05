@@ -24,7 +24,6 @@ import {
   type HistoryKind,
   type HistoryPage,
   openTerabox,
-  type ShortsList,
   recordTeraboxView,
   removeFromHistory,
   type TeraboxListing,
@@ -59,7 +58,6 @@ const SEARCH_DELAY_MS = 300;
 
 const NO_COMMENTS: Comment[] = [];
 const NO_VIDEOS: CatalogVideo[] = [];
-const NO_SHORTS: ShortsList = { shorts: NO_VIDEOS, lockedCount: 0 };
 
 const loadCatalog = (_request: string, token: string) => fetchVideos(token);
 const loadPage = (request: string, token: string) => fetchVideoPage(JSON.parse(request), token);
@@ -177,7 +175,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   if (categoryLoad.status === 'ready' && categoryLoad.data !== shownCategory?.page) setShownCategory({ slug: categorySlug, page: categoryLoad.data });
   const categoryShown = shownCategory?.slug === categorySlug ? shownCategory.page : null;
   const shortsLoad = useAccountLoad('shorts', accountId, '', loadShorts, { keepMs: CATALOG_KEEP_MS });
-  const { shorts, lockedCount: lockedShorts } = shortsLoad.status === 'ready' ? shortsLoad.data : NO_SHORTS;
+  const shorts = shortsLoad.status === 'ready' ? shortsLoad.data : NO_VIDEOS;
   const [teraboxTurn, setTeraboxTurn] = useState<{ sort: TeraboxSort; page: number }>({ sort: 'trending', page: 1 });
   const teraboxRequest = onTerabox ? JSON.stringify(teraboxTurn) : null;
   const teraboxLoad = useAccountLoad('terabox', accountId, teraboxRequest, loadTeraboxPage, { keepMs: CATALOG_KEEP_MS });
@@ -270,7 +268,6 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     <Catalog
       page={searchWords || channel ? shownPage : unwatched(shownPage)}
       shorts={searchWords || channel ? NO_VIDEOS : shorts}
-      lockedShorts={lockedShorts}
       channel={channel}
       onChannel={chooseChannel}
       sidebar={sidebar}
@@ -291,8 +288,8 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = null;
   } else if (shortId) {
     if (shortsLoad.status !== 'ready') content = loadStatus(shortsLoad);
-    else if (!shorts.length && !lockedShorts) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;
-    else content = <ShortsFeed shorts={shorts} lockedCount={lockedShorts} startId={shortId} />;
+    else if (!shorts.length) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;
+    else content = <ShortsFeed shorts={shorts} startId={shortId} />;
   } else if (activeId && detail.status !== 'ready') {
     content = loadStatus(detail);
   } else if (active && detail.status === 'ready') {

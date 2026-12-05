@@ -102,15 +102,16 @@ async function listEnabled() {
   return loading;
 }
 
+const lockedShort = (short) => ({ ...short, videoUrl: "", type: undefined, locked: true });
+
 /**
- * The shorts a viewer may play: all of them for Member Pro. Anyone else gets the free ones, and only the number of
- * the rest, so their video URLs never reach a browser that can't play them.
+ * Every short, for everyone: Member Pro gets them all playable. Anyone else gets the Pro ones without their video URL,
+ * so a stream they can't play never reaches their browser.
  */
 async function forViewer(member) {
   const all = await listEnabled();
-  if (member?.role === "member-pro") return { shorts: all, lockedCount: 0 };
-  const free = all.filter((short) => short.free);
-  return { shorts: free, lockedCount: all.length - free.length };
+  if (member?.role === "member-pro") return { shorts: all };
+  return { shorts: all.map((short) => (short.free ? short : lockedShort(short))) };
 }
 
 module.exports = { listEnabled, forViewer };
