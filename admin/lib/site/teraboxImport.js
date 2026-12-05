@@ -95,7 +95,7 @@ async function importCsv(csv) {
   }
 
   const added = videos.length ? await teraboxVideos.insertMany(videos) : 0;
-  return { added, skipped, raced: videos.length - added, thumbnails: 0 };
+  return { added, skipped, raced: videos.length - added, thumbnails: 0, items: videos };
 }
 
 module.exports = { importCsv, thumbnailUploads };

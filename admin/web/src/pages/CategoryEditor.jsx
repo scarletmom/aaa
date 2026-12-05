@@ -5,13 +5,14 @@ import { api } from "../lib/api.js";
 import { categoryPath } from "../lib/content.js";
 import { Button, Checkbox, Switch, TextInput } from "../ui/controls.jsx";
 import { CategoryIdentity } from "../ui/categories.jsx";
-import { SaveBar } from "../ui/form.jsx";
+import { Field, SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
-const EMPTY = { name: "", avatar: "", postTags: [] };
-const sameForm = (a, b) => a.name === b.name && a.avatar === b.avatar && [...a.postTags].sort().join() === [...b.postTags].sort().join();
+const EMPTY = { name: "", avatar: "", isPro: false, postTags: [] };
+const sameForm = (a, b) =>
+  a.name === b.name && a.avatar === b.avatar && a.isPro === b.isPro && [...a.postTags].sort().join() === [...b.postTags].sort().join();
 
 export default function CategoryEditor() {
   const { id } = useParams();
@@ -33,7 +34,7 @@ export default function CategoryEditor() {
     if (isNew) return;
     api(`/api/categories/${id}`)
       .then((category) => {
-        const loaded = { name: category.name, avatar: category.avatar || "", postTags: category.postTags };
+        const loaded = { name: category.name, avatar: category.avatar || "", isPro: Boolean(category.isPro), postTags: category.postTags };
         setForm(loaded);
         setSaved(loaded);
       })
@@ -151,6 +152,17 @@ export default function CategoryEditor() {
       >
         <div className="details-form">
           <CategoryIdentity form={form} errors={errors} set={set} />
+
+          <Field
+            label="Who can watch"
+            hint={
+              form.isPro
+                ? "Its videos show to everyone, but only Member Pro can play them. Set a single post to Free on the post itself."
+                : "Free. A single post can still be made Member Pro on the post itself."
+            }
+          >
+            <Switch checked={form.isPro} onChange={(isPro) => set({ isPro })} label="Member Pro only" />
+          </Field>
 
           <section className="post-picker">
             <div className="post-picker-head">

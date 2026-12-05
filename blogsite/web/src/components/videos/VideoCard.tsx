@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { formatViews, initials, timeAgo, videoUrl } from '@/lib/format';
 import type { CatalogVideo } from '@/lib/videos';
 import { PlaySolidIcon } from '../ui/Icons';
+import { ProBadge } from './ProOffer';
 
 export const isUpcoming = (video: CatalogVideo) => Boolean(video.startsAt && new Date(video.startsAt).getTime() > Date.now());
 
@@ -39,6 +40,7 @@ export function Thumb({ video, className }: { video: CatalogVideo; className?: s
   return (
     <span className={cn('relative block aspect-video overflow-hidden rounded-xl bg-img', className)}>
       <FittedThumb src={video.thumb} />
+      {video.pro && <ProBadge className="absolute top-2 left-2 shadow-sm shadow-black/30" />}
       <span className="absolute right-2 bottom-2"><Badge video={video} /></span>
     </span>
   );
@@ -71,6 +73,9 @@ export default function VideoCard({ video, compact = false }: { video: CatalogVi
           <span className={cn('flex flex-col text-[13px] text-muted', compact && 'lg:text-[12.5px]')}>
             {video.channel && <span className="truncate">{video.channel}</span>}
             <span>{videoStats(video).join(' · ')}</span>
+            {video.pro && video.freePreview !== null && (
+              <span className="font-semibold text-amber-600 dark:text-amber-400">Free {video.freePreview ? `${video.freePreview} ` : ''}preview</span>
+            )}
           </span>
         </span>
       </span>

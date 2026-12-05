@@ -6,17 +6,21 @@ import { episodeLabel, episodeName, pushEpisodeUrl, titleWithEpisode } from '@/l
 import { cn } from '@/lib/cn';
 import { categoryUrl, videoUrl } from '@/lib/format';
 import type { Comment } from '@/lib/comments';
-import type { CatalogVideo, Episode } from '@/lib/videos';
+import type { CatalogVideo, Episode, VideoAccess } from '@/lib/videos';
 import { ChevronIcon } from '../ui/Icons';
 import CommentsSection from './CommentsSection';
 import { blockTitle, watchTitle } from './styles';
 import EmbeddedPlayer from './EmbeddedPlayer';
-import VideoCard, { ChannelAvatar, videoStats } from './VideoCard';
+import { LockedPlayer, PreviewBanner, PreviewEndCard, ProBadge } from './ProOffer';
+import VideoCard, { ChannelAvatar, Thumb, videoStats } from './VideoCard';
 
 interface WatchViewProps {
   video: CatalogVideo;
-  /** The API's signed play endpoint for this video. */
+  /** The API's signed play endpoint for this video (its free version's, when locked), or '' when there's nothing to play. */
   playEndpoint: string;
+  access: VideoAccess;
+  /** The Pro video this one is a shorter cut of. */
+  fullVersion: CatalogVideo | null;
   /** Recommendations for this video, shown beside it on wide screens. */
   upNext: CatalogVideo[];
   /** The home page's catalogue, browsed below. */
@@ -34,9 +38,19 @@ interface WatchViewProps {
 
 const channelPillClass = 'mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1';
 
-export default function WatchView({ video, playEndpoint, upNext, moreVideos, channelPoster, episode, requestedEpisode, start, comments, onEpisodes }: WatchViewProps) {
+export default function WatchView({ video, playEndpoint, access, fullVersion, upNext, moreVideos, channelPoster, episode, requestedEpisode, start, comments, onEpisodes }: WatchViewProps) {
   // Keyed by video so the description starts hidden again on the next video.
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  const previewing = access.locked && Boolean(playEndpoint);
+  const [endedFor, setEndedFor] = useState<string | null>(null);
+  const [replays, setReplays] = useState(0);
+  const previewEnded = previewing && endedFor === video.id;
+
+  const endPreview = () => {
+    // The end card is on this page, which can't be seen over a fullscreen player.
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setEndedFor(video.id);
+  };
   const detailsOpen = detailsFor === video.id;
   const title = titleWithEpisode(video, episode);
   const hasDetails = Boolean(video.description || video.tags.length);
@@ -45,12 +59,38 @@ export default function WatchView({ video, playEndpoint, upNext, moreVideos, cha
     <WatchLayout upNext={upNext.length > 0 && upNext.map((item) => <VideoCard key={item.id} video={item} compact />)} moreVideos={moreVideos}>
       <article className="min-w-0">
         <div className="-mx-4 sm:mx-0">
-          <EmbeddedPlayer key={video.id} videoId={video.id} endpoint={playEndpoint} title={title} episode={requestedEpisode} start={start} onEpisodes={onEpisodes} />
+          {access.locked && !playEndpoint ? (
+            <LockedPlayer video={video} />
+          ) : (
+            <EmbeddedPlayer
+              key={`${video.id}:${replays}`}
+              videoId={video.id}
+              endpoint={playEndpoint}
+              title={title}
+              episode={requestedEpisode}
+              start={previewing ? 0 : start}
+              onEpisodes={onEpisodes}
+              onEnded={previewing ? endPreview : undefined}
+              overlay={previewEnded && (
+                <PreviewEndCard
+                  fullDuration={video.duration}
+                  onReplay={() => {
+                    setEndedFor(null);
+                    setReplays((count) => count + 1);
+                  }}
+                />
+              )}
+            />
+          )}
         </div>
+
+        {previewing && <PreviewBanner previewDuration={access.preview?.duration ?? null} fullDuration={video.duration} />}
+        {fullVersion && <FullVersionNote video={fullVersion} />}
 
         <h1 title={title} className={watchTitle}>{title}</h1>
         <div className="mt-1 flex items-center gap-3">
           <p className="flex min-w-0 flex-1 flex-wrap items-center text-[13px] text-muted [&>span+span]:before:mx-1.5 [&>span+span]:before:content-['·']">
+            {video.pro && <ProBadge className="mr-2" />}
             {video.live && <span className="font-semibold text-accent">Live</span>}
             {videoStats(video, { full: true }).map((part) => <span key={part}>{part}</span>)}
           </p>
@@ -94,6 +134,23 @@ export default function WatchView({ video, playEndpoint, upNext, moreVideos, cha
         <CommentsSection key={video.id} videoId={video.id} seeds={comments} />
       </article>
     </WatchLayout>
+  );
+}
+
+/** Watching a shorter cut directly: the full video is a tap away. */
+function FullVersionNote({ video }: { video: CatalogVideo }) {
+  return (
+    <Link
+      href={videoUrl(video.id)}
+      className="group mt-3 flex items-center gap-3 rounded-[14px] bg-surface p-2.5 pr-4 transition-colors hover:bg-surface-2"
+    >
+      <Thumb video={video} className="w-[132px] flex-none rounded-[10px] max-sm:w-[112px]" />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[12px] font-bold tracking-[0.06em] text-amber-600 uppercase dark:text-amber-400">This is a shorter cut</span>
+        <span className="line-clamp-2 text-[14.5px] leading-[1.35] font-semibold group-hover:underline">Watch the full video{video.duration ? ` (${video.duration})` : ''}</span>
+        <span className="truncate text-[13px] text-muted">{video.title}</span>
+      </span>
+    </Link>
   );
 }
 

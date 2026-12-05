@@ -2,8 +2,9 @@ const { getPool, transaction, oncePerDatabase } = require("./db");
 const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
-const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.sort_order, r.is_enabled,
-  r.views, r.duration_seconds, r.created_at, r.updated_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar,
+const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.access_level, r.preview_tag,
+  r.sort_order, r.is_enabled, r.views, r.duration_seconds, r.created_at, r.updated_at, r.category_id, c.name AS category_name,
+  c.avatar AS category_avatar, c.is_pro AS category_pro,
   ${thumbnailSizes.smallOf("r.thumbnail")} AS thumbnail_small, ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small`;
 const FROM = "resources r LEFT JOIN categories c ON c.id = r.category_id";
 const ORDER = "ORDER BY r.sort_order ASC, r.created_at DESC";
@@ -14,25 +15,38 @@ const isValidTag = (postTag) => typeof postTag === "string" && TAG_PATTERN.test(
 const REAL_URL_TYPES = ["player", "iframe"];
 const realUrlTypeOf = (value) => (REAL_URL_TYPES.includes(value) ? value : "player");
 
-// Columns link-gate's table lacks. The defaults keep existing posts as they were: Player posts,
-// and Iframe posts shown as is without running a workflow. The videos server adds the same ones.
-const ADDED_COLUMNS = [
-  ["real_url_type", "VARCHAR(8) NOT NULL DEFAULT 'player' AFTER real_url"],
-  ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
-];
+// Who may play a post: "default" follows its category (Pro if the category is), "free" is anyone, "pro" is Member Pro.
+const ACCESS_LEVELS = ["default", "free", "pro"];
+const accessLevelOf = (value) => (ACCESS_LEVELS.includes(value) ? value : "default");
+
+// Columns link-gate's tables lack. The defaults keep existing posts as they were: Player posts, Iframe posts shown as
+// is without running a workflow, and free to watch. preview_tag names a Pro post's free version. The videos server
+// adds the same ones.
+const ADDED_COLUMNS = {
+  resources: [
+    ["real_url_type", "VARCHAR(8) NOT NULL DEFAULT 'player' AFTER real_url"],
+    ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
+    ["access_level", "VARCHAR(8) NOT NULL DEFAULT 'default' AFTER run_workflow"],
+    ["preview_tag", "VARCHAR(64) NULL AFTER access_level"],
+  ],
+  categories: [["is_pro", "TINYINT(1) NOT NULL DEFAULT 0"]],
+};
 
 const ensureSchema = oncePerDatabase(async () => {
-  const [rows] = await getPool().query(
-    "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources'"
-  );
-  const present = new Set(rows.map((row) => row.name));
-  for (const [name, definition] of ADDED_COLUMNS) {
-    if (present.has(name)) continue;
-    await getPool()
-      .query(`ALTER TABLE resources ADD COLUMN ${name} ${definition}`)
-      .catch((err) => {
-        if (err.code !== "ER_DUP_FIELDNAME") throw err;
-      });
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const [rows] = await getPool().query(
+      "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+      [table]
+    );
+    const present = new Set(rows.map((row) => row.name));
+    for (const [name, definition] of columns) {
+      if (present.has(name)) continue;
+      await getPool()
+        .query(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`)
+        .catch((err) => {
+          if (err.code !== "ER_DUP_FIELDNAME") throw err;
+        });
+    }
   }
 });
 
@@ -55,13 +69,15 @@ function toPost(row, { withUrl = false } = {}) {
     thumbnailSmall: row.thumbnail_small || "",
     description: row.description,
     ...(withUrl ? { realUrl: row.real_url, realUrlType: realUrlTypeOf(row.real_url_type), runWorkflow: Boolean(row.run_workflow) } : {}),
+    accessLevel: accessLevelOf(row.access_level),
+    previewTag: row.preview_tag || "",
     sortOrder: row.sort_order,
     enabled: Boolean(row.is_enabled),
     views: Number(row.views) || 0,
     durationSeconds: row.duration_seconds || null,
     categoryId: row.category_id || null,
     category: row.category_id
-      ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar, avatarSmall: row.category_avatar_small || "" }
+      ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar, avatarSmall: row.category_avatar_small || "", isPro: Boolean(row.category_pro) }
       : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -99,25 +115,40 @@ async function uniqueTag(source) {
 }
 
 // New posts go above everything else, matching link-gate's admin.
-async function create({ postTag, title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, categoryId = null, durationSeconds = null }) {
+async function create({ postTag, title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", categoryId = null, durationSeconds = null }) {
   await ensureSchema();
   const [[{ nextOrder }]] = await getPool().query("SELECT COALESCE(MIN(sort_order), 1) - 1 AS nextOrder FROM resources");
   await getPool().query(
-    `INSERT INTO resources (post_tag, title, thumbnail, description, real_url, real_url_type, run_workflow, sort_order, category_id, duration_seconds)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [postTag, title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, nextOrder, categoryId, durationSeconds]
+    `INSERT INTO resources (post_tag, title, thumbnail, description, real_url, real_url_type, run_workflow, access_level, preview_tag, sort_order,
+       category_id, duration_seconds)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [postTag, title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null,
+      nextOrder, categoryId, durationSeconds]
   );
 }
 
-async function update(postTag, { title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, categoryId = null, durationSeconds = null }) {
+async function update(postTag, { title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", categoryId = null, durationSeconds = null }) {
   await ensureSchema();
   const [result] = await getPool().query(
-    `UPDATE resources SET title = ?, thumbnail = ?, description = ?, real_url = ?, real_url_type = ?, run_workflow = ?, category_id = ?,
-       duration_seconds = ?
+    `UPDATE resources SET title = ?, thumbnail = ?, description = ?, real_url = ?, real_url_type = ?, run_workflow = ?, access_level = ?,
+       preview_tag = ?, category_id = ?, duration_seconds = ?
      WHERE post_tag = ?`,
-    [title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, categoryId, durationSeconds, postTag]
+    [title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null, categoryId,
+      durationSeconds, postTag]
   );
   return result.affectedRows > 0;
+}
+
+/** Why `previewTag` can't be the free version of `postTag`, or "". */
+async function previewProblem(postTag, previewTag) {
+  if (!previewTag) return "";
+  if (!isValidTag(previewTag)) return "Pick a post from the list.";
+  if (postTag && previewTag.toLowerCase() === postTag.toLowerCase()) return "A post can't be its own free version.";
+  await ensureSchema();
+  const [rows] = await getPool().query("SELECT preview_tag FROM resources WHERE post_tag = ? LIMIT 1", [previewTag]);
+  if (!rows.length) return "That post no longer exists. Pick another one.";
+  if (rows[0].preview_tag) return "That post has a free version of its own, so it can't be one. Pick a shorter cut.";
+  return "";
 }
 
 async function takenTagsAndUrls() {
@@ -211,4 +242,7 @@ module.exports = {
   slugify,
   realUrlTypeOf,
   REAL_URL_TYPES,
+  accessLevelOf,
+  previewProblem,
+  ensureSchema,
 };

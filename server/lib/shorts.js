@@ -20,10 +20,24 @@ CREATE TABLE IF NOT EXISTS shorts (
   KEY ix_shorts_enabled_created (is_enabled, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
+// Shorts are for Member Pro; is_free marks the few anyone may watch. The admin adds the column too.
+async function addFreeColumn() {
+  const [rows] = await getPool().query(
+    "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'shorts' AND COLUMN_NAME = 'is_free' LIMIT 1"
+  );
+  if (rows.length) return;
+  await getPool()
+    .query("ALTER TABLE shorts ADD COLUMN is_free TINYINT(1) NOT NULL DEFAULT 0 AFTER is_enabled")
+    .catch((err) => {
+      if (err.code !== "ER_DUP_FIELDNAME") throw err;
+    });
+}
+
 let tableReady = null;
 function ensureTable() {
   tableReady ||= getPool()
     .query(CREATE_SHORTS)
+    .then(addFreeColumn)
     .catch((err) => {
       tableReady = null;
       throw err;
@@ -46,6 +60,7 @@ function toShort(row) {
     thumbnail: row.thumbnail || "",
     thumbnailSmall: row.thumbnail_small || "",
     durationSeconds: row.duration_seconds || null,
+    free: Boolean(row.is_free),
     createdAt: row.created_at,
     category: row.category_id && row.category_name ? { name: row.category_name, avatar: row.category_avatar_small || row.category_avatar || "" } : null,
   };
@@ -54,7 +69,7 @@ function toShort(row) {
 async function loadEnabled() {
   await Promise.all([ensureTable(), thumbnailSizes.ensureTable()]);
   const [rows] = await getPool().query(
-    `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_seconds, s.created_at, s.category_id,
+    `SELECT s.id, s.title, s.video_url, s.thumbnail, s.duration_seconds, s.is_free, s.created_at, s.category_id,
        c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()},
        ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small
      FROM shorts s LEFT JOIN categories c ON c.id = s.category_id ${thumbnailSizes.join("s.thumbnail")}
@@ -87,4 +102,15 @@ async function listEnabled() {
   return loading;
 }
 
-module.exports = { listEnabled };
+/**
+ * The shorts a viewer may play: all of them for Member Pro. Anyone else gets the free ones, and only the number of
+ * the rest, so their video URLs never reach a browser that can't play them.
+ */
+async function forViewer(member) {
+  const all = await listEnabled();
+  if (member?.role === "member-pro") return { shorts: all, lockedCount: 0 };
+  const free = all.filter((short) => short.free);
+  return { shorts: free, lockedCount: all.length - free.length };
+}
+
+module.exports = { listEnabled, forViewer };

@@ -84,6 +84,15 @@ const input = {
     },
     { name: "cacheSeconds", label: "Cache (seconds)", type: "number", default: 0 },
     { name: "onError", label: "On error", type: "select", options: ["error", "original"], default: "error" },
+    {
+      name: "schedule",
+      label: "Run every day at",
+      type: "string",
+      default: "",
+      placeholder: "09:00, 22:00",
+      help: "24-hour times. While the workflow is active it runs at each one with the input fields' defaults. Blank: never.",
+    },
+    { name: "timezone", label: "Time zone", type: "string", default: "Asia/Kathmandu", placeholder: "Asia/Kathmandu", help: "Used for the times above, e.g. Asia/Kathmandu or UTC." },
     { name: "testInput", label: "Test input", type: "json", default: '{\n  "url": "https://example.com/"\n}' },
   ],
   execute(params, ctx) {
@@ -915,7 +924,63 @@ const post = {
   },
 };
 
-const NODE_TYPES = { input, http, extract, code, set, redirects, split, filter, switch: route, aggregate, subworkflow, save, frames, resize, post, respond };
+const csvImport = {
+  pipelineOnly: true,
+  label: "Import CSV",
+  description:
+    "Adds rows to Content, Shorts or Terabox videos with the same checks as the admin's Import CSV, skipping rows already saved. Output: added, skipped (with reasons) and the new items.",
+  color: "#0ea5e9",
+  icon: "CSV",
+  subtitle: "{target}",
+  params: [
+    {
+      name: "target",
+      label: "Import into",
+      type: "select",
+      options: [
+        { value: "content", label: "Content" },
+        { value: "shorts", label: "Shorts" },
+        { value: "terabox", label: "Terabox videos" },
+      ],
+      default: "shorts",
+    },
+    { name: "data", label: "Data", type: "string", default: "{{ $json.body }}", placeholder: "CSV text, or a list of items like {{ $json.body.items }}" },
+    {
+      name: "source",
+      label: "Source",
+      type: "string",
+      default: "",
+      placeholder: "Where the shorts come from, e.g. api-a",
+      help: "A short is skipped when its id was already imported from this source, or its video_url is already used.",
+      show: { target: ["shorts"] },
+    },
+    {
+      name: "columns",
+      label: "Columns",
+      type: "kv",
+      keyLabel: "Column",
+      valueLabel: "Field",
+      default: [],
+      deferred: true,
+      help: "Optional. Fill a column from a field of each row (a name or path like snippet.title) or {{ }} with $row, e.g. {{ \"Funny\" }} for one category. Columns: Content title, description, real_url, thumbnail, category, duration, post_tag. Shorts id, title, video_url, thumbnail, duration, category, created_at. Terabox videos id, file_name, thumbnail, duration, views, created_at, url.",
+    },
+  ],
+  async execute(params, ctx) {
+    const db = require("./site/db");
+    if (!db.configured) throw new Error("The website database is not configured, so nothing can be imported");
+    const { importRows } = require("./csvImport");
+    return importRows({
+      target: params.target,
+      data: params.data,
+      source: params.source,
+      columns: params.columns,
+      evaluate: (value, row) => ctx.resolve(value, { $row: row }),
+      logs: ctx.logs,
+    });
+  },
+};
+
+const NODE_TYPES = { input, http, extract, code, set, redirects, split, filter, switch: route, aggregate, subworkflow, save, frames, resize, post, csvImport, respond };
 
 function publicTypes() {
   return Object.fromEntries(

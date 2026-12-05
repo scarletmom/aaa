@@ -164,10 +164,34 @@ async function loadVideo(req, res, next) {
   next();
 }
 
-function playEndpoint(tag) {
+function playEndpoint(tag, options) {
   const endpoint = new URL("api/play", config.publicUrl);
-  endpoint.searchParams.set("token", tokens.signPlay(tag));
+  endpoint.searchParams.set("token", tokens.signPlay(tag, options));
   return endpoint.href;
+}
+
+/**
+ * What this viewer may play of a video: the video itself, its free version (a viewer without Pro on a Pro video that
+ * has one), or nothing. `{ tag, preview }`, or null.
+ */
+function playableFor(video, member) {
+  if (videos.canPlay(video, member)) return { tag: video.tag, preview: false };
+  return video.freeVersion ? { tag: video.freeVersion.tag, preview: true } : null;
+}
+
+// Shown on the watch page: whether the video is Pro, if this viewer is locked out, and the free version they get instead.
+async function accessFor(video, member) {
+  const locked = !videos.canPlay(video, member);
+  const full = video.fullVersion ? await videos.get(video.fullVersion.tag) : null;
+  return {
+    access: {
+      pro: video.pro,
+      locked,
+      preview: locked && video.freeVersion ? { title: video.freeVersion.title, durationSeconds: video.freeVersion.durationSeconds } : null,
+    },
+    // Opening a free version directly suggests the full video.
+    fullVersion: full ? videos.publicVideo(full) : null,
+  };
 }
 
 const watchUrl = (tag) => new URL(`r/${encodeURIComponent(tag)}`, config.videosSite).href;
@@ -481,7 +505,7 @@ app.get(
   "/api/shorts",
   wrap(requireViewer),
   wrap(async (req, res) => {
-    res.json({ shorts: await shorts.listEnabled() });
+    res.json(await shorts.forViewer(req.member));
   })
 );
 
@@ -516,14 +540,16 @@ app.get(
     if (req.member) rememberWatch(req.member, "video", req.video.tag);
     const viewer = { visitorId: String(req.query.vid ?? ""), accountId: req.member?.publicId };
     const related = (await feed.upNextFor(req.video, await videos.listEnabled(), viewer)).map(videos.publicVideo);
+    const playing = req.member ? playableFor(req.video, req.member) : null;
     res.json({
       video: videos.publicVideo(req.video),
+      ...(await accessFor(req.video, req.member)),
       related,
       // Site builds from before `related` read these two and put them one after the other.
       same: related,
       others: [],
       // Members skip the gate pages: the player can fetch this endpoint straight away.
-      ...(req.member ? { play: playEndpoint(req.video.tag) } : {}),
+      ...(playing ? { play: playEndpoint(playing.tag, { preview: playing.preview }) } : {}),
     });
   })
 );
@@ -575,7 +601,10 @@ app.post(
   wrap(loadVideo),
   wrap(requireCaptcha),
   wrap(async (req, res) => {
-    res.json({ next: await news.gatePageUrl(tokens.signGate(req.video.tag)) });
+    // The gate is for visitors without an account, so a Pro video can only give its free version here.
+    const playing = playableFor(req.video, null);
+    if (!playing) return res.status(403).json({ error: "This video is for Member Pro.", code: "pro_required" });
+    res.json({ next: await news.gatePageUrl(tokens.signGate(playing.tag)) });
   })
 );
 
@@ -589,9 +618,13 @@ app.get(
     if (Date.now() / 1000 - gate.iat < config.gateMinWaitSeconds) {
       return res.status(425).json({ error: "Please wait for the countdown to finish." });
     }
-    if (!(await videos.get(gate.sub))) return res.status(404).json({ error: "This video has been removed." });
+    const video = await videos.get(gate.sub);
+    if (!video) return res.status(404).json({ error: "This video has been removed." });
+    // Checked again: the video may have been made Pro since the link was handed out.
+    const playing = playableFor(video, null);
+    if (!playing) return res.status(403).json({ error: "This video is for Member Pro.", code: "pro_required" });
 
-    res.json({ url: news.playerUrl(playEndpoint(gate.sub)) });
+    res.json({ url: news.playerUrl(playEndpoint(playing.tag, { preview: playing.preview })) });
   })
 );
 
@@ -621,7 +654,7 @@ app.get(
       : { url: media.source, ...(media.qualities?.length ? { qualities: media.qualities } : {}) };
     const playback = media.embed ? { embed: media.embed } : blocked ? {} : { source };
 
-    const related = await feed.upNextFor(video, await videos.listEnabled());
+    const related = play.preview ? [] : await feed.upNextFor(video, await videos.listEnabled());
     res.json({
       title: video.title,
       description: video.description,

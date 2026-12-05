@@ -1,5 +1,5 @@
 import { api, loadTypes } from "./api.js";
-import { ArrowRightLeft, Braces, Code, FilePlus2, Film, ImageDown, Filter, Globe, Group, HardDriveDownload, LogIn, LogOut, ScanSearch, Split, Ungroup, Workflow } from "lucide-react";
+import { ArrowRightLeft, Braces, Code, FilePlus2, FileSpreadsheet, Film, ImageDown, Filter, Globe, Group, HardDriveDownload, LogIn, LogOut, ScanSearch, Split, Ungroup, Workflow } from "lucide-react";
 
 export const NODE_ICONS = {
   input: LogIn,
@@ -17,6 +17,7 @@ export const NODE_ICONS = {
   frames: Film,
   resize: ImageDown,
   post: FilePlus2,
+  csvImport: FileSpreadsheet,
   respond: LogOut,
 };
 

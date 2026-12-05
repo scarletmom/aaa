@@ -4,7 +4,7 @@ import { api } from "../lib/api.js";
 import { relativeTime } from "../lib/workflow.js";
 import { Button } from "../ui/controls.jsx";
 
-const MODE_LABELS = { manual: "Editor", webhook: "Webhook", resolve: "Resolve", visit: "Content visit", step: "Single step" };
+const MODE_LABELS = { manual: "Editor", webhook: "Webhook", resolve: "Resolve", visit: "Content visit", step: "Single step", schedule: "Schedule" };
 
 export function HistoryDrawer({ workflowId, currentId, refreshKey, onPick, onClose }) {
   const [rows, setRows] = useState(null);

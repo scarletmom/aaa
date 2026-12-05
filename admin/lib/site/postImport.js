@@ -142,7 +142,7 @@ async function importCsv(csv) {
 
   const count = added.length ? await posts.insertMany(added) : 0;
   const thumbnails = count ? thumbnailUploads.enqueue(added.map(({ postTag, thumbnail }) => ({ id: postTag, thumbnail }))) : 0;
-  return { added: count, skipped, raced: added.length - count, thumbnails };
+  return { added: count, skipped, raced: added.length - count, thumbnails, items: added };
 }
 
-module.exports = { importCsv, thumbnailUploads };
+module.exports = { importCsv, thumbnailUploads, categoryLookup };

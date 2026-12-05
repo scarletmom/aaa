@@ -1,0 +1,4 @@
+id,title,video_url,thumbnail,duration,category,created_at
+sh-1001,Morning short,https://example.com/shorts/1001.mp4,https://example.com/shorts/1001.jpg,0:32,,2026-12-05 09:00:00+05:45
+sh-1002,Evening short,https://example.com/shorts/1002.mp4,https://example.com/shorts/1002.jpg,0:58,,2026-12-05 22:00:00+05:45
+sh-1001,Repeated id (skipped),https://example.com/shorts/1001-again.mp4,,,,

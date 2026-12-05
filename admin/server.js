@@ -27,6 +27,7 @@ const thumbnailSizes = require("./lib/site/thumbnailSizes");
 const variables = require("./lib/variables");
 const context = require("./lib/context");
 const workspaces = require("./lib/workspaces");
+const scheduler = require("./lib/scheduler");
 
 const lockReason = (id) => reels.lockReason(id) || terabox.lockReason(id);
 
@@ -281,7 +282,7 @@ function deliveryError(workflow) {
 }
 
 app.post("/api/workflows", async (req, res, next) => {
-  const invalid = deliveryError(req.body || {});
+  const invalid = deliveryError(req.body || {}) || scheduler.scheduleProblem(req.body || {});
   if (invalid) return res.status(400).json({ error: invalid });
   try {
     res.status(201).json(await store.save(req.body || {}));
@@ -302,6 +303,7 @@ app.put("/api/workflows/:id", async (req, res, next) => {
     return res.status(404).json({ error: "Not found" });
   const invalid =
     deliveryError(req.body || {}) ||
+    scheduler.scheduleProblem(req.body || {}) ||
     reels.saveProblem(req.params.id, req.body || {}) ||
     terabox.saveProblem(req.params.id, req.body || {});
   if (invalid) return res.status(400).json({ error: invalid });
@@ -738,6 +740,7 @@ async function start() {
   await seedWorkflows(store);
   // Without the list only the default workspace opens; the rest of the dashboard keeps working.
   await workspaces.init().catch((err) => console.error(`Workspaces couldn't be loaded: ${err.message}`));
+  scheduler.start();
   app.listen(PORT, () => {
     console.log(
       `linkproxy on http://localhost:${PORT} (workflows stored in ${context.defaultWorkspace.connection ? "mysql" : "files"})`,

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "radix-ui";
-import { Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
-import { Button, TextInput, Tip } from "../ui/controls.jsx";
+import { Button, Segmented, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { RealUrlField } from "../ui/RealUrlField.jsx";
@@ -13,7 +13,25 @@ import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
-const EMPTY = { postTag: "", title: "", description: "", thumbnail: "", realUrl: "", realUrlType: "player", runWorkflow: false, categoryId: NO_CATEGORY, duration: "" };
+const EMPTY = {
+  postTag: "",
+  title: "",
+  description: "",
+  thumbnail: "",
+  realUrl: "",
+  realUrlType: "player",
+  runWorkflow: false,
+  accessLevel: "default",
+  previewTag: "",
+  categoryId: NO_CATEGORY,
+  duration: "",
+};
+
+const ACCESS_OPTIONS = [
+  { value: "default", label: "Category default" },
+  { value: "free", label: "Free" },
+  { value: "pro", label: "Member Pro" },
+];
 
 function toForm(post) {
   return {
@@ -24,27 +42,25 @@ function toForm(post) {
     realUrl: post.realUrl || "",
     realUrlType: post.realUrlType || "player",
     runWorkflow: Boolean(post.runWorkflow),
+    accessLevel: post.accessLevel || "default",
+    previewTag: post.previewTag || "",
     categoryId: post.categoryId ? String(post.categoryId) : NO_CATEGORY,
     duration: formatDuration(post.durationSeconds),
   };
 }
 
-function ReusePicker({ posts, onPick }) {
+function PostSearch({ posts, onPick, trigger, placeholder }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
-  const matches = posts.filter((post) => !needle || `${post.title} ${post.description}`.toLowerCase().includes(needle)).slice(0, 50);
+  const matches = posts.filter((post) => !needle || `${post.title} ${post.description} ${post.postTag}`.toLowerCase().includes(needle)).slice(0, 50);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <Button variant="ghost" size="sm" icon={History}>
-          Reuse
-        </Button>
-      </Popover.Trigger>
+      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content className="menu reuse-pop" align="end" sideOffset={6}>
-          <TextInput autoFocus placeholder="Search previous posts" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <TextInput autoFocus placeholder={placeholder} value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="reuse-list">
             {matches.map((post) => (
               <button
@@ -65,6 +81,50 @@ function ReusePicker({ posts, onPick }) {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+function ReusePicker({ posts, onPick }) {
+  const trigger = (
+    <Button variant="ghost" size="sm" icon={History}>
+      Reuse
+    </Button>
+  );
+  return <PostSearch posts={posts} onPick={onPick} trigger={trigger} placeholder="Search previous posts" />;
+}
+
+/** The shorter cut that viewers without Pro play instead of this post. */
+function FreeVersionField({ value, posts, onChange, error }) {
+  const picked = posts.find((post) => post.postTag === value);
+  const pick = (
+    <Button size="sm" icon={picked ? RefreshCw : CopyPlus}>
+      {picked ? "Change" : "Pick a post"}
+    </Button>
+  );
+  return (
+    <Field
+      label="Free version"
+      error={error}
+      hint="Optional. A shorter cut of this video. Viewers without Pro play it instead, then get offered the full video. It's hidden from the lists, so this post's card stands for both."
+    >
+      <div className="free-version">
+        {value ? (
+          <div className="free-version-pick">
+            <Thumb src={picked?.thumbnailSmall || picked?.thumbnail} duration={picked?.durationSeconds} />
+            <span className="free-version-text">
+              <span className="free-version-title">{picked?.title || value}</span>
+              <span className="mono muted">?v={value}</span>
+            </span>
+            <Tip label="No free version">
+              <Button variant="ghost" size="sm" icon={X} aria-label="Remove free version" onClick={() => onChange("")} />
+            </Tip>
+          </div>
+        ) : (
+          <span className="muted">None: viewers without Pro see an upgrade screen.</span>
+        )}
+        <PostSearch posts={posts} onPick={(post) => onChange(post.postTag)} trigger={pick} placeholder="Search for the shorter cut" />
+      </div>
+    </Field>
   );
 }
 
@@ -225,6 +285,14 @@ export default function PostEditor() {
   if (!form) return <div className="home editor-skeleton" />;
 
   const tagForLink = isNew ? form.postTag : tag;
+  const category = categories.find((c) => String(c.id) === form.categoryId);
+  const isPro = form.accessLevel === "pro" || (form.accessLevel === "default" && Boolean(category?.isPro));
+  const accessHint = {
+    default: category ? `Follows ${category.name}: ${category.isPro ? "Member Pro only" : "free"}.` : "No category, so free.",
+    free: category?.isPro ? `Free, though ${category.name} is a Pro category.` : "Anyone with videos access can play it.",
+    pro: "Shown to everyone, but only Member Pro can play it.",
+  }[form.accessLevel];
+  const freeCandidates = allPosts.filter((p) => p.postTag !== tag && p.postTag !== form.postTag && !p.previewTag);
   const url = publicPostUrl(site.siteUrl, tagForLink);
   const reusable = allPosts.filter((p) => p.postTag !== tag);
 
@@ -289,6 +357,20 @@ export default function PostEditor() {
           >
             <CategorySelect value={form.categoryId} onChange={(value) => set({ categoryId: value })} categories={categories} onCategoriesChange={setCategories} />
           </Field>
+
+          <Field label="Who can watch" hint={accessHint}>
+            <div className="access-row">
+              <Segmented value={form.accessLevel} onChange={(accessLevel) => set({ accessLevel })} options={ACCESS_OPTIONS} />
+              {isPro && (
+                <span className="pro-pill">
+                  <Crown size={12} strokeWidth={2} />
+                  Pro
+                </span>
+              )}
+            </div>
+          </Field>
+
+          {isPro && <FreeVersionField value={form.previewTag} posts={freeCandidates} onChange={(previewTag) => set({ previewTag })} error={errors.previewTag} />}
 
           <RealUrlField url={form.realUrl} type={form.realUrlType} runWorkflow={form.runWorkflow} onChange={set} error={errors.realUrl} note="It never appears in any page." />
 

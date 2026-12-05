@@ -23,7 +23,9 @@ const {
   canonicalTeraboxUrl,
   postInput,
   checkCategory,
+  checkPreview,
   createPost,
+  isOn,
 } = require("./inputs");
 
 function categoryInput(body) {
@@ -31,6 +33,7 @@ function categoryInput(body) {
     name: trim(body.name, 100),
     avatar: trim(body.avatar, 1000),
     postTags: [...new Set((Array.isArray(body.postTags) ? body.postTags : []).map(String))],
+    isPro: isOn(body.isPro),
   };
   const errors = {};
   if (!values.name) errors.name = "Name is required.";
@@ -45,6 +48,7 @@ function shortInput(body) {
     thumbnail: trim(body.thumbnail, 2048),
     categoryId: categories.parseId(body.categoryId),
     durationSeconds: parseDuration(trim(body.duration, 12)),
+    free: isOn(body.free),
   };
   const errors = {};
   if (!values.title) errors.title = "Title is required.";
@@ -84,6 +88,9 @@ async function saveShort(body, existingId) {
   return shorts.get(id);
 }
 
+// The Import CSV step passes the added rows on; the admin pages only show the counts.
+const withoutItems = ({ items, ...result }) => result;
+
 const handle = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 const router = express.Router();
@@ -107,7 +114,7 @@ router.get("/posts/thumbnail-uploads", (req, res) => res.json(postImport.thumbna
 
 router.post(
   "/posts/import",
-  handle(async (req, res) => res.json(await postImport.importCsv(String(req.body?.csv ?? ""))))
+  handle(async (req, res) => res.json(withoutItems(await postImport.importCsv(String(req.body?.csv ?? "")))))
 );
 
 router.get(
@@ -130,6 +137,7 @@ router.put(
     if (!(await posts.exists(tag))) return res.status(404).json({ error: "Post not found" });
     const { values, errors } = postInput(req.body || {}, { isEdit: true });
     await checkCategory(values, errors);
+    await checkPreview(values, errors, tag);
     checked(values, errors);
 
     values.durationSeconds ??= await probeDuration(values.realUrl);
@@ -247,7 +255,7 @@ router.get("/terabox-videos/thumbnail-uploads", (req, res) => res.json(teraboxIm
 
 router.post(
   "/terabox-videos/import",
-  handle(async (req, res) => res.json(await teraboxImport.importCsv(String(req.body?.csv ?? ""))))
+  handle(async (req, res) => res.json(withoutItems(await teraboxImport.importCsv(String(req.body?.csv ?? "")))))
 );
 
 router.get(

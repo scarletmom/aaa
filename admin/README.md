@@ -104,7 +104,7 @@ here its pages can lag for up to about 10 minutes.
 
 | Node             | What it does                                                                                   |
 | ---------------- | ---------------------------------------------------------------------------------------------- |
-| Input            | Declares input fields (defaults, required), expands the URL into `parts`, and sets which URLs `/resolve` routes here, plus cache and on-error behaviour |
+| Input            | Declares input fields (defaults, required), expands the URL into `parts`, and sets which URLs `/resolve` routes here, plus cache and on-error behaviour and the daily [schedule](#schedule) |
 | HTTP Request     | Any method, query, headers, JSON/form/raw body, multipart form data with files, or a raw file body. Output: `status`, `url`, `headers`, `cookies`, `cookieHeader`, `location`, `body` (JSON parsed automatically), and `file` for images and other binary downloads |
 | Extract URL      | First video URL, first URL containing some text, a regex (`(?<url>…)` or group 1), or all URLs. Handles `\/` and `&` escaping |
 | Code             | Async JavaScript. `return` becomes the output; `console.log` shows in the panel. `fetch` and `helpers` are available |
@@ -119,7 +119,51 @@ here its pages can lag for up to about 10 minutes.
 | Extract Frames   | Takes evenly spaced JPEG frames from a saved video or a video URL with ffmpeg. Output: `{ duration, count, frames: [...] }` |
 | Resize Image     | Shrinks and re-encodes an image with ffmpeg (JPEG, WebP or PNG, max width/height, quality, optional "Keep under" size in KB). Output: `file`, `dataUrl`, `width`, `height`, `size` |
 | Create Post      | Adds a post to Content with the same checks as the Content form. Category can be a name or an id |
+| Import CSV       | Adds rows to Content, Shorts or Terabox videos from CSV text or a list of items, skipping rows already saved. See [Import CSV](#import-csv) |
 | Output           | Respond with JSON fields, a redirect, or text                                                  |
+
+### Schedule
+
+**Run every day at** on the Input step runs the workflow at those times, e.g. `09:00, 22:00`, in its **Time zone**
+(default `Asia/Kathmandu`). Only active workflows run, with each input field's default as the input, in every
+workspace. Runs show in History as **Schedule**, and in the server log.
+
+- A time is still run up to 10 minutes late, so a restart or a busy server doesn't skip it. A restart just after a
+  run can therefore run the same time again; Import CSV skips what the first run saved.
+- A time from before the workflow was last saved is left out, so saving at 09:05 doesn't start the 09:00 run.
+- If the previous run is still going when the next time comes, that time is skipped.
+- The server must be running at those times. With more than one copy of the server on the same database, each copy
+  runs the schedule.
+
+### Import CSV
+
+Adds rows with the same checks as **Import CSV** on the Content, Shorts and Terabox videos pages, so a scheduled
+workflow can call an API and post what's new:
+
+```
+Input (09:00, 22:00) → HTTP Request (the API, key from Variables) → Import CSV (Shorts)
+```
+
+**Data** is CSV text (header row optional, as on those pages) or a list of items such as `{{ $json.body.items }}`;
+each item's fields become columns. **Columns** fills a column from another field, by name or path
+(`title` ← `snippet.title`), or with `{{ }}` and `$row` for the row being read (`category` ← `{{ "Funny" }}`). Plain
+CSV text needs a header row for that.
+
+| Import into    | Columns                                                                  | A row is skipped when                               |
+| -------------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
+| Content        | the Content import's (`title`, `description`, `real_url`, … `post_tag`)  | its `post_tag` or `real_url` is already saved       |
+| Shorts         | `id, title, video_url, thumbnail, duration, category, created_at`        | its `id` was already imported from the same **Source**, or its `video_url` is already used |
+| Terabox videos | the Terabox import's (`id, file_name, thumbnail, duration, views, created_at, url`) | its `id` (the key) or `url` is already saved |
+
+A row repeated in the data, or one that doesn't validate, is skipped too. The output is `{ target, added, skipped,
+raced, items }`: `skipped` lists each row (`row` for CSV text, `item` for a list) with its reason, and `items` holds
+the rows that were added, with `viewUrl` for Content posts, so a later step can announce them. Empty data adds
+nothing and isn't an error.
+
+For Shorts, `id` is the short's id in the API it came from, kept in the `remote_id` column next to `source`; the
+short still gets its own id. The first import adds both columns and a unique key on the pair, so the same id from
+two sources doesn't clash and shorts made by hand (no `remote_id`) are unaffected. Thumbnails are kept as given,
+and a blank duration stays blank, as in the Terabox import.
 
 ### Polling
 

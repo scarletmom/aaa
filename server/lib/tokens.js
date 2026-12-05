@@ -27,7 +27,8 @@ function signGate(tag) {
 }
 
 const verifyGate = (token) => verify(AUDIENCE.gate, token);
-const signPlay = (tag) => sign(AUDIENCE.play, { sub: tag }, config.playTtlSeconds);
+// `preview` marks a free version played in place of a Pro video, which ends on an upgrade card instead of Up next.
+const signPlay = (tag, { preview = false } = {}) => sign(AUDIENCE.play, preview ? { sub: tag, preview: true } : { sub: tag }, config.playTtlSeconds);
 const verifyPlay = (token) => verify(AUDIENCE.play, token);
 // Tokens from before sessions carried the account number in `sub`. /api/account still trades one for a session.
 const LEGACY_ACCOUNT_SUB = /^(?:[0-9a-f]{4}(?:-[0-9a-f]{4}){3}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;

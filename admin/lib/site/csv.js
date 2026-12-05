@@ -117,4 +117,17 @@ function parseCreatedAt(raw) {
   return time >= MIN_CREATED && time <= MAX_CREATED ? new Date(time) : false;
 }
 
-module.exports = { readCsv, parseViews, parseCreatedAt };
+function quoteCell(value) {
+  const text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Comma-separated text with a header row, readable by readCsv. Objects and arrays become JSON. */
+function writeCsv(header, records) {
+  return [header, ...records].map((record) => record.map(quoteCell).join(",")).join("\n");
+}
+
+/** The records of CSV or tab-separated text, the first one being the header row if there is one. */
+const splitCsv = (text) => parseRecords(String(text).replace(/^\uFEFF/, ""), delimiterOf(String(text)));
+
+module.exports = { readCsv, writeCsv, splitCsv, parseViews, parseCreatedAt };

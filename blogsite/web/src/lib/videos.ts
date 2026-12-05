@@ -38,6 +38,10 @@ export interface CatalogVideo {
   sources: VideoSource[];
   /** Filled in once the embedded player has loaded the video and reported them. */
   episodes: Episode[];
+  /** Only Member Pro can play it. */
+  pro: boolean;
+  /** A Pro video's free version, which anyone else plays instead: its length ("10:02"), '' when unknown, or null when there is none. */
+  freePreview: string | null;
 }
 
 /** A video as the API returns it; the real URL stays on the server. */
@@ -51,6 +55,8 @@ interface ApiVideo {
   durationSeconds: number | null;
   createdAt: string | null;
   category: { name: string; slug?: string; avatar?: string } | null;
+  pro?: boolean;
+  preview?: { durationSeconds: number | null } | null;
 }
 
 const twoDigits = (value: number) => String(value).padStart(2, '0');
@@ -82,6 +88,8 @@ function toCatalogVideo(video: ApiVideo): CatalogVideo {
     duration: formatDuration(video.durationSeconds),
     sources: [],
     episodes: [],
+    pro: Boolean(video.pro),
+    freePreview: video.preview ? formatDuration(video.preview.durationSeconds) ?? '' : null,
   };
 }
 
@@ -138,23 +146,45 @@ export async function fetchVideoPage({ page, query, channel, category }: PageReq
   return { videos, page: 1, pages: 1, total: videos.length, channels: sorted };
 }
 
+/** Whether this viewer can play the video, and the free version they get instead when they can't. */
+export interface VideoAccess {
+  pro: boolean;
+  locked: boolean;
+  preview: { title: string; duration: string | null } | null;
+}
+
 export interface VideoDetail {
   video: CatalogVideo;
-  /** A signed endpoint the player fetches for the stream; it expires after a few hours. */
+  /** A signed endpoint the player fetches for the stream (the free version's, for a locked video that has one), or ''. */
   play: string;
+  access: VideoAccess;
+  /** The Pro video this one is the free version of, to offer at the end. */
+  fullVersion: CatalogVideo | null;
   /** The server's picks to watch next: close matches mixed with videos from other channels. */
   related: CatalogVideo[];
 }
 
 /** One video and its play endpoint. Each call counts a view. */
 export async function fetchVideo(id: string, token: string): Promise<VideoDetail> {
-  const detail = await apiRequest<{ video: ApiVideo; play?: string; related?: ApiVideo[]; same?: ApiVideo[]; others?: ApiVideo[] }>(
-    `/api/videos/${encodeURIComponent(id)}`,
-    { token },
-  );
+  const detail = await apiRequest<{
+    video: ApiVideo;
+    play?: string;
+    access?: { pro: boolean; locked: boolean; preview: { title: string; durationSeconds: number | null } | null };
+    fullVersion?: ApiVideo | null;
+    related?: ApiVideo[];
+    same?: ApiVideo[];
+    others?: ApiVideo[];
+  }>(`/api/videos/${encodeURIComponent(id)}`, { token });
+  const preview = detail.access?.preview;
   return {
     video: toCatalogVideo(detail.video),
     play: detail.play ?? '',
+    access: {
+      pro: Boolean(detail.access?.pro),
+      locked: Boolean(detail.access?.locked),
+      preview: preview ? { title: preview.title, duration: formatDuration(preview.durationSeconds) } : null,
+    },
+    fullVersion: detail.fullVersion ? toCatalogVideo(detail.fullVersion) : null,
     related: (detail.related ?? [...(detail.same ?? []), ...(detail.others ?? [])]).map(toCatalogVideo),
   };
 }
@@ -225,13 +255,22 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     duration: formatDuration(short.durationSeconds),
     sources: [{ url: short.videoUrl, type: short.type }],
     episodes: [],
+    pro: false,
+    freePreview: null,
   };
 }
 
-/** Every live short, newest first; this page plays them itself. */
-export async function fetchShorts(token: string): Promise<CatalogVideo[]> {
-  const { shorts } = await apiRequest<{ shorts: ApiShort[] }>('/api/shorts', { token });
-  return shorts.map(shortToCatalogVideo);
+export interface ShortsList {
+  /** The shorts this viewer can play, newest first: all of them with Pro, the free ones otherwise. */
+  shorts: CatalogVideo[];
+  /** How many more there are for Member Pro. */
+  lockedCount: number;
+}
+
+/** The live shorts this viewer can play; this page plays them itself. */
+export async function fetchShorts(token: string): Promise<ShortsList> {
+  const { shorts, lockedCount } = await apiRequest<{ shorts: ApiShort[]; lockedCount?: number }>('/api/shorts', { token });
+  return { shorts: shorts.map(shortToCatalogVideo), lockedCount: lockedCount ?? 0 };
 }
 
 /** A finished video on the Terabox Videos page; its share link is resolved like a pasted one. */

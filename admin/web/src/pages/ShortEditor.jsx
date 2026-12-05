@@ -3,14 +3,14 @@ import { useNavigate, useParams } from "react-router";
 import { Ellipsis, Eye, EyeOff, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, formatDuration, shortPath } from "../lib/content.js";
-import { Button, TextInput } from "../ui/controls.jsx";
+import { Button, Switch, TextInput } from "../ui/controls.jsx";
 import { Field, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
-const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, duration: "" };
+const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, duration: "", free: false };
 
 function toForm(short) {
   return {
@@ -19,6 +19,7 @@ function toForm(short) {
     thumbnail: short.thumbnail || "",
     categoryId: short.categoryId ? String(short.categoryId) : NO_CATEGORY,
     duration: formatDuration(short.durationSeconds),
+    free: Boolean(short.free),
   };
 }
 
@@ -176,6 +177,17 @@ export default function ShortEditor() {
 
           <Field label="Length" htmlFor="duration" error={errors.duration} hint="e.g. 0:45. Leave blank to read it from an .m3u8 on save.">
             <TextInput id="duration" mono value={form.duration} onChange={(e) => set({ duration: e.target.value })} placeholder="Auto" />
+          </Field>
+
+          <Field
+            label="Who can watch"
+            hint={
+              form.free
+                ? "Anyone can play it. Free shorts come first in the Shorts feed; after them, viewers without Pro see “Shorts are for Pro”."
+                : "Member Pro only. Turn this on for the few shorts everyone can try."
+            }
+          >
+            <Switch checked={form.free} onChange={(free) => set({ free })} label="Free preview" />
           </Field>
           <button type="submit" hidden />
         </div>

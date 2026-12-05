@@ -46,6 +46,8 @@ function postInput(body, { isEdit }) {
     realUrl: trim(body.realUrl, 2000),
     realUrlType: posts.realUrlTypeOf(trim(body.realUrlType, 8).toLowerCase()),
     runWorkflow: isOn(body.runWorkflow),
+    accessLevel: posts.accessLevelOf(trim(body.accessLevel, 8).toLowerCase()),
+    previewTag: trim(body.previewTag, 64),
     categoryId: categories.parseId(body.categoryId),
     durationSeconds: parseDuration(trim(body.duration, 12)),
   };
@@ -59,7 +61,14 @@ function postInput(body, { isEdit }) {
   if (!values.realUrl) errors.realUrl = "Real URL is required.";
   else if (!HTTP_URL.test(values.realUrl)) errors.realUrl = "Must start with http:// or https://";
   if (Number.isNaN(values.durationSeconds)) errors.duration = "Use seconds, m:ss or h:mm:ss, e.g. 12:34.";
+  // A free post needs no free version.
+  if (values.accessLevel === "free") values.previewTag = "";
   return { values, errors };
+}
+
+async function checkPreview(values, errors, postTag) {
+  const problem = await posts.previewProblem(postTag, values.previewTag);
+  if (problem) errors.previewTag = problem;
 }
 
 // A category deleted while the form was open would otherwise fail the foreign key.
@@ -76,6 +85,7 @@ async function createPost(body) {
   if (!errors.postTag && !values.postTag) errors.postTag = "Add a post tag, or a title to build one from.";
   if (!errors.postTag && values.postTag && (await posts.exists(values.postTag))) errors.postTag = "That tag is already in use.";
   await checkCategory(values, errors);
+  await checkPreview(values, errors, values.postTag);
   checked(values, errors);
 
   // A blank length means "work it out from the stream".
@@ -93,8 +103,10 @@ module.exports = {
   InputError,
   checked,
   trim,
+  isOn,
   canonicalTeraboxUrl,
   postInput,
   checkCategory,
+  checkPreview,
   createPost,
 };

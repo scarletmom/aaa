@@ -5,7 +5,7 @@ import { api } from "../lib/api.js";
 import { categoryPath, formatCount } from "../lib/content.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { CategoryAvatar, SetupNotice, isSetupError } from "../ui/site.jsx";
+import { AccessPill, CategoryAvatar, SetupNotice, isSetupError } from "../ui/site.jsx";
 import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 
@@ -108,6 +108,7 @@ export default function Categories() {
                 <span className="cat-name">
                   <CategoryAvatar name={category.name} src={category.avatarSmall || category.avatar} />
                   <span>{category.name}</span>
+                  {category.isPro && <AccessPill pro>Pro</AccessPill>}
                 </span>
                 <span className="mono">{formatCount(category.postCount)}</span>
                 <span onClick={(e) => e.stopPropagation()}>

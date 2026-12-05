@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DatabaseZap } from "lucide-react";
+import { Crown, DatabaseZap } from "lucide-react";
 import { formatDuration, initialOf } from "../lib/content.js";
 
 const THUMBS_KEY = "studio:thumbnails";
@@ -21,6 +21,19 @@ export function useThumbnailsPref() {
   };
   return [on, set];
 }
+
+/** A small label beside a title: Pro (only Member Pro can play it), or a plain one such as Free preview. */
+export function AccessPill({ pro = false, children }) {
+  return (
+    <span className={pro ? "pro-pill" : "tier-pill"}>
+      {pro && <Crown size={12} strokeWidth={2} />}
+      {children}
+    </span>
+  );
+}
+
+/** Whether only Member Pro can play a post: set on the post, or by a Pro category unless the post is set Free. */
+export const postIsPro = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && Boolean(post.category?.isPro));
 
 export function Thumb({ src, duration, show = true, size = "md" }) {
   const [failed, setFailed] = useState(false);

@@ -145,7 +145,8 @@ function toPublic(workspace) {
   };
 }
 
-const list = () => [defaultWorkspace, ...registered.values()].map(toPublic);
+const all = () => [defaultWorkspace, ...registered.values()];
+const list = () => all().map(toPublic);
 
 function slugify(value) {
   return String(value || "")
@@ -357,4 +358,4 @@ async function remove(id) {
   return true;
 }
 
-module.exports = { WorkspaceError, setupProblem, init, find, ready, scope, list, toPublic, create, update, remove };
+module.exports = { WorkspaceError, setupProblem, init, find, ready, scope, all, list, toPublic, create, update, remove };

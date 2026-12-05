@@ -20,6 +20,7 @@
 
   const icons = {
     playSolid: (size = 14) => svg(size, '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>'),
+    crown: (size = 12) => svg(size, '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'),
     search: (size = 16) => svg(size, '<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
     close: (size = 18) => svg(size, '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
     chevron: (size = 18, extra = '') => svg(size, '<path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', extra),
@@ -341,6 +342,7 @@
     signIn: 'videos/',
     video: (tag) => `videos/?v=${encodeURIComponent(tag)}`,
     short: (id) => `videos/?short=${encodeURIComponent(id)}`,
+    pro: 'videos/?upgrade=pro',
     terabox: 'videos/?tab=terabox',
   };
 
@@ -359,7 +361,9 @@
 
   const timeBadge = (text) => (text ? `<span class="badge">${esc(text)}</span>` : '');
 
-  function thumb(image, duration, { eager = false, className = '' } = {}) {
+  const proBadge = () => `<span class="badge badge--pro">${icons.crown(11)}Pro</span>`;
+
+  function thumb(image, duration, { eager = false, className = '', pro = false } = {}) {
     const src = httpUrl(image);
     const loading = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
     const img = (cls, hidden = false) =>
@@ -368,7 +372,7 @@
     const picture = !src
       ? `<span class="thumb__empty">${icons.playSolid(28)}</span>`
       : img('thumb__fill', true) + img('thumb__img');
-    return `<span class="thumb ${className}">${picture}${timeBadge(duration)}</span>`;
+    return `<span class="thumb ${className}">${picture}${pro ? proBadge() : ''}${timeBadge(duration)}</span>`;
   }
 
   function videoStats(video) {
@@ -380,7 +384,7 @@
     const category = video.category;
     return `
       <a class="card${compact ? ' card--compact' : ''}" href="${watchHref(video.tag)}">
-        ${thumb(video.thumbnailSmall || video.thumbnail, formatDuration(video.durationSeconds))}
+        ${thumb(video.thumbnailSmall || video.thumbnail, formatDuration(video.durationSeconds), { pro: video.pro })}
         <span class="card__body">
           ${category ? avatar(category.name, category.avatar, 'card__avatar') : ''}
           <span class="card__text">
@@ -388,10 +392,29 @@
             <span class="card__meta">
               ${category ? `<span class="truncate">${esc(category.name)}</span>` : ''}
               <span>${esc(videoStats(video))}</span>
+              ${video.pro && video.preview ? `<span class="card__preview">${esc(previewLabel(video))}</span>` : ''}
             </span>
           </span>
         </span>
       </a>`;
+  }
+
+  function previewLabel(video) {
+    const length = formatDuration(video.preview?.durationSeconds);
+    return length ? `Free ${length} preview` : 'Free preview';
+  }
+
+  /** Closes a shelf when the other shorts are for Member Pro; it opens the plans on the blogsite. */
+  function proShortsCard(lockedCount) {
+    return `
+      <button class="short short--pro" type="button" data-blogsite="${blogsitePaths.pro}">
+        <span class="thumb thumb--tall pro-tile">
+          <span class="pro-tile__icon">${icons.crown(22)}</span>
+          <span class="pro-tile__title">More shorts with Pro</span>
+          <span class="pro-tile__sub">${esc(lockedCount.toLocaleString('en-US'))} more for Member Pro</span>
+        </span>
+        <span class="short__title pro-text">Get Member Pro</span>
+      </button>`;
   }
 
   function shortCard(short) {
@@ -629,11 +652,11 @@
     return picked ? [picked, ...first.slice(0, CHANNEL_LIMIT - 1)] : first;
   }
 
-  function shelf(shorts) {
+  function shelf(shorts, lockedCount = 0) {
     return `
       <section class="shelf" aria-label="Shorts">
         <h2 class="block-title">Shorts</h2>
-        <div class="shelf__row">${shorts.map(shortCard).join('')}</div>
+        <div class="shelf__row">${shorts.map(shortCard).join('')}${lockedCount > 0 ? proShortsCard(lockedCount) : ''}</div>
       </section>`;
   }
 
@@ -641,7 +664,7 @@
    * The catalogue page: category chips (or a sidebar on wide screens), videos broken up by shorts shelves, and the pager.
    * Chips and sidebar rows link to /c/<slug>; on the home page they filter in place instead.
    */
-  function catalogHtml({ data, shorts, category, sidebar, filtered, busy }) {
+  function catalogHtml({ data, shorts, lockedShorts = 0, category, sidebar, filtered, busy }) {
     const leading = leadingChannels(data.channels, category);
     const columns = columnsFor(sidebar ? BESIDE_SIDEBAR_COLUMNS : FULL_WIDTH_COLUMNS);
     const videosPerBlock = columns * ROWS_BETWEEN_SHELVES;
@@ -696,7 +719,7 @@
           ${empty}
           <div class="catalog__sections${busy ? ' is-busy' : ''}" aria-busy="${busy}">
             ${sections.map((section) => (section.kind === 'shorts'
-              ? shelf(section.items)
+              ? shelf(section.items, lockedShorts)
               : `<section class="catalog__block" aria-label="Videos"><div class="${gridClass}">${section.items.map((v) => videoCard(v)).join('')}</div></section>`)).join('')}
           </div>
           ${pager(data.page, data.pages, busy)}
@@ -714,6 +737,7 @@
       page: 1,
       data: null,
       shorts: [],
+      lockedShorts: 0,
       busy: false,
     };
     const sidebar = home;
@@ -725,6 +749,7 @@
       root.innerHTML = catalogHtml({
         data: state.data,
         shorts: state.q || state.category ? [] : state.shorts,
+        lockedShorts: state.lockedShorts,
         category: state.category,
         sidebar,
         filtered: Boolean(state.q || state.category),
@@ -749,13 +774,14 @@
       if (home && visitorId()) query.set('vid', visitorId());
       if (state.data) setBusy(true);
       else root.innerHTML = loadingHtml;
-      shortsLoad ||= ctx.api('/api/shorts', { withPass: true }).then((r) => r.shorts || [], () => []);
+      shortsLoad ||= ctx.api('/api/shorts', { withPass: true }).then((r) => r, () => ({ shorts: [], lockedCount: 0 }));
       try {
         const [data, shorts] = await Promise.all([ctx.api(`/api/videos?${query}`, { withPass: true }), shortsLoad]);
         if (mine !== request) return;
         state.data = data;
         state.page = data.page;
-        state.shorts = shorts;
+        state.shorts = shorts.shorts || [];
+        state.lockedShorts = shorts.lockedCount || 0;
         state.busy = false;
         render();
         onReady?.(state.data);
@@ -860,9 +886,10 @@
     const article = `
       <article class="watch__main">
         <button class="poster" type="button" data-blogsite="${esc(blogsitePaths.video(video.tag))}" aria-label="Watch this video"${canWatch ? '' : ' disabled'}>
-          ${thumb(video.thumbnail, '', { eager: true, className: 'thumb--poster' })}
+          ${thumb(video.thumbnail, '', { eager: true, className: 'thumb--poster', pro: video.pro })}
           <span class="poster__play">${icons.playSolid(30)}</span>
         </button>
+        ${video.pro ? `<p class="pro-note">${icons.crown(14)}<span>${video.preview ? `${esc(previewLabel(video))}. The full video is for Member Pro.` : 'This video is for Member Pro.'}</span></p>` : ''}
 
         <h1 class="watch__title" title="${esc(video.title)}">${esc(video.title)}</h1>
         <div class="watch__stats">

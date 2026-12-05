@@ -5,7 +5,7 @@ import { api } from "../lib/api.js";
 import { formatDate, shortPath } from "../lib/content.js";
 import { Button, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import { AccessPill, SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 
@@ -139,7 +139,10 @@ export default function Shorts() {
                   <span className="media-main">
                     <Thumb src={short.thumbnailSmall || short.thumbnail} duration={short.durationSeconds} show={showThumbs} size="short" />
                     <span className="media-text">
-                      <span className="media-title">{short.title}</span>
+                      <span className="media-title">
+                        {short.title}
+                        {short.free && <AccessPill>Free preview</AccessPill>}
+                      </span>
                       <span className="media-sub mono">{short.videoUrl}</span>
                     </span>
                   </span>

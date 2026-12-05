@@ -227,7 +227,8 @@ export function Params({ node, type, onParam, scope, deferredScope, onRemapPorts
         const joiner = combine && paramValue(params, combine) === "any" ? "Or" : "And";
         control = <ConditionsEditor def={def} rows={value || []} onChange={set} scope={def.deferred ? deferredScope : scope} joiner={joiner} onRemapPorts={onRemapPorts} />;
       } else if (def.type === "kv") {
-        control = <KvEditor def={def} rows={value || []} onChange={set} plain={plain} scope={scope} />;
+        const rowScope = def.deferred && scope ? { ...scope, $row: {} } : scope;
+        control = <KvEditor def={def} rows={value || []} onChange={set} plain={plain} scope={rowScope} />;
       } else if (def.type === "multipart") {
         control = <MultipartEditor rows={value || []} onChange={set} scope={scope} />;
       } else if (def.type === "code") {
@@ -246,6 +247,7 @@ export function Params({ node, type, onParam, scope, deferredScope, onRemapPorts
         <div key={def.name} className="field">
           <span className="field-label">{def.label}</span>
           {control}
+          {def.help && <span className="field-help">{def.help}</span>}
         </div>
       );
     });

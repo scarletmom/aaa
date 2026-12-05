@@ -5,7 +5,7 @@ import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import { AccessPill, SetupNotice, Thumb, isSetupError, postIsPro, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
@@ -100,6 +100,8 @@ export default function Content() {
     return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
   }, [posts]);
 
+  // Free versions stand in for a Pro post, so the sites leave them out of the lists.
+  const freeVersions = useMemo(() => new Set((posts || []).filter(postIsPro).map((p) => p.previewTag).filter(Boolean)), [posts]);
   const visible = useMemo(
     () =>
       (posts || []).filter((post) => {
@@ -326,6 +328,8 @@ export default function Content() {
                   <span className="post-text">
                     <button type="button" className="post-title" onClick={open}>
                       {post.title}
+                      {postIsPro(post) && <AccessPill pro>Pro</AccessPill>}
+                      {freeVersions.has(post.postTag) && <AccessPill>Free version</AccessPill>}
                     </button>
                     <span className="post-desc">{post.description}</span>
                     {(url || blogUrl) && (

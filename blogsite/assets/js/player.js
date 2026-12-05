@@ -2317,6 +2317,10 @@
         if (event.origin !== location.origin || event.source !== window.parent) return;
         if (event.data?.type === 'ledger-player:play-episode') switchEpisode(Number(event.data.episode));
       });
+      // The page shows what comes after a free preview.
+      video.addEventListener('ended', () => {
+        window.parent.postMessage({ type: 'ledger-player:ended', episode: meta.episodeIndex + 1 }, location.origin);
+      });
       announceReady(meta, true);
     }
 

@@ -1,0 +1,54 @@
+{
+  "name": "Daily shorts import",
+  "active": true,
+  "usage": ["pipeline"],
+  "nodes": [
+    {
+      "id": "input",
+      "type": "input",
+      "name": "Input",
+      "position": [0, 0],
+      "params": {
+        "fields": [{ "key": "apiUrl", "value": "https://api.example.com/shorts?limit=50", "required": true }],
+        "urlField": "",
+        "matchType": "none",
+        "schedule": "09:00, 22:00",
+        "timezone": "Asia/Kathmandu",
+        "testInput": "{}"
+      }
+    },
+    {
+      "id": "fetch",
+      "type": "http",
+      "name": "Get shorts",
+      "position": [320, 0],
+      "params": {
+        "method": "GET",
+        "url": "{{ $input.apiUrl }}",
+        "headers": [{ "key": "Authorization", "value": "Bearer {{ $env.SHORTS_API_KEY }}" }]
+      }
+    },
+    {
+      "id": "import",
+      "type": "csvImport",
+      "name": "Import CSV",
+      "position": [640, 0],
+      "params": {
+        "target": "shorts",
+        "data": "{{ $json.body.items }}",
+        "source": "shorts-api",
+        "columns": [
+          { "key": "id", "value": "id" },
+          { "key": "title", "value": "title" },
+          { "key": "video_url", "value": "media.mp4" },
+          { "key": "thumbnail", "value": "media.poster" },
+          { "key": "category", "value": "{{ \"Funny\" }}" }
+        ]
+      }
+    }
+  ],
+  "connections": [
+    { "from": "input", "to": "fetch", "output": 0 },
+    { "from": "fetch", "to": "import", "output": 0 }
+  ]
+}

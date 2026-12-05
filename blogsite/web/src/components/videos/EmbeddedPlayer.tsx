@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { pushEpisodeUrl } from '@/lib/episodes';
 import { videoUrl } from '@/lib/format';
 import type { Episode } from '@/lib/videos';
@@ -16,6 +16,10 @@ interface EmbeddedPlayerProps {
   start: number;
   /** The player's episodes and the one it opened on (0-based, or -1), once it has loaded. */
   onEpisodes: (episodes: Episode[], playing: number) => void;
+  /** The video played to its end. */
+  onEnded?: () => void;
+  /** Shown over the player, e.g. after a free preview ends. */
+  overlay?: ReactNode;
 }
 
 const MAX_EPISODES = 300;
@@ -42,14 +46,18 @@ function playerSrc(videoId: string, endpoint: string, episode: number, start: nu
  * this page and the player tell each other which one is playing. An Iframe post's player can't switch in place,
  * so it is reloaded with the new episode instead. Key it by video id.
  */
-export default function EmbeddedPlayer({ videoId, endpoint, title, episode, start, onEpisodes }: EmbeddedPlayerProps) {
+export default function EmbeddedPlayer({ videoId, endpoint, title, episode, start, onEpisodes, onEnded, overlay }: EmbeddedPlayerProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState(() => playerSrc(videoId, endpoint, episode, start));
   const playingRef = useRef(episode);
   const wantedRef = useRef(episode);
   const inPlaceRef = useRef(true);
   const onEpisodesRef = useRef(onEpisodes);
-  useEffect(() => { onEpisodesRef.current = onEpisodes; });
+  const onEndedRef = useRef(onEnded);
+  useEffect(() => {
+    onEpisodesRef.current = onEpisodes;
+    onEndedRef.current = onEnded;
+  });
 
   const playInFrame = (next: number) => {
     playingRef.current = next;
@@ -79,6 +87,8 @@ export default function EmbeddedPlayer({ videoId, endpoint, title, episode, star
       } else if (type === 'ledger-player:episode' && reported > 0) {
         playingRef.current = reported;
         pushEpisodeUrl(videoId, reported);
+      } else if (type === 'ledger-player:ended') {
+        onEndedRef.current?.();
       }
     };
     window.addEventListener('message', onMessage);
@@ -95,6 +105,7 @@ export default function EmbeddedPlayer({ videoId, endpoint, title, episode, star
         allowFullScreen
         className="absolute inset-0 size-full border-0"
       />
+      {overlay}
     </div>
   );
 }

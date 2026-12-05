@@ -3,34 +3,44 @@ const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 const LIST_TTL_MS = 60 * 1000;
-const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.views, r.duration_seconds,
-  r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, ${thumbnailSizes.smallColumn()},
+const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.access_level, r.preview_tag,
+  r.views, r.duration_seconds, r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, c.is_pro AS category_pro,
+  ${thumbnailSizes.smallColumn()},
   ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small`;
 
 const isValidTag = (tag) => typeof tag === "string" && TAG_PATTERN.test(tag);
 
 // linkproxy adds these columns too; whichever starts first on an older database creates them. The defaults
-// keep existing posts as they were: Player posts, and Iframe posts shown without running a workflow.
-const ADDED_COLUMNS = [
-  ["real_url_type", "VARCHAR(8) NOT NULL DEFAULT 'player' AFTER real_url"],
-  ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
-];
+// keep existing posts as they were: Player posts, Iframe posts shown without running a workflow, and free to watch.
+// access_level is 'default' (the category decides), 'free' or 'pro'; preview_tag names a Pro video's free version.
+const ADDED_COLUMNS = {
+  resources: [
+    ["real_url_type", "VARCHAR(8) NOT NULL DEFAULT 'player' AFTER real_url"],
+    ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
+    ["access_level", "VARCHAR(8) NOT NULL DEFAULT 'default' AFTER run_workflow"],
+    ["preview_tag", "VARCHAR(64) NULL AFTER access_level"],
+  ],
+  categories: [["is_pro", "TINYINT(1) NOT NULL DEFAULT 0"]],
+};
 
 let schemaReady = null;
 
 function ensureSchema() {
   schemaReady ||= (async () => {
-    const [rows] = await getPool().query(
-      "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources'"
-    );
-    const present = new Set(rows.map((row) => row.name));
-    for (const [name, definition] of ADDED_COLUMNS) {
-      if (present.has(name)) continue;
-      await getPool()
-        .query(`ALTER TABLE resources ADD COLUMN ${name} ${definition}`)
-        .catch((err) => {
-          if (err.code !== "ER_DUP_FIELDNAME") throw err;
-        });
+    for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+      const [rows] = await getPool().query(
+        "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+        [table]
+      );
+      const present = new Set(rows.map((row) => row.name));
+      for (const [name, definition] of columns) {
+        if (present.has(name)) continue;
+        await getPool()
+          .query(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`)
+          .catch((err) => {
+            if (err.code !== "ER_DUP_FIELDNAME") throw err;
+          });
+      }
     }
   })().catch((err) => {
     schemaReady = null;
@@ -59,6 +69,9 @@ function toVideo(row) {
     realUrl: row.real_url,
     realUrlType: row.real_url_type === "iframe" ? "iframe" : "player",
     runWorkflow: Boolean(row.run_workflow),
+    accessLevel: ["free", "pro"].includes(row.access_level) ? row.access_level : "default",
+    previewTag: row.preview_tag || "",
+    categoryPro: Boolean(row.category_pro),
     views: Number(row.views) || 0,
     durationSeconds: row.duration_seconds || null,
     createdAt: row.created_at,
@@ -68,10 +81,38 @@ function toVideo(row) {
   };
 }
 
-// The real URL never leaves the server; everything else is safe to hand to the browser.
-function publicVideo({ realUrl, realUrlType, runWorkflow, ...video }) {
-  return video;
+/**
+ * Works out who may play each video. A Pro video (set on the post, or by a Pro category unless the post is set Free)
+ * may name a free version: that one is always free, is left out of the lists (the Pro video's card stands for both),
+ * and is what a viewer without Pro plays instead.
+ */
+function withAccess(videos) {
+  const byTag = new Map(videos.map((video) => [video.tag, video]));
+  const ownPro = (video) => video.accessLevel === "pro" || (video.accessLevel === "default" && video.categoryPro);
+  const fullOf = new Map();
+  for (const video of videos) {
+    if (ownPro(video) && video.previewTag !== video.tag && byTag.has(video.previewTag)) fullOf.set(video.previewTag, video);
+  }
+  return videos.map((video) => {
+    const full = fullOf.get(video.tag);
+    const pro = !full && ownPro(video);
+    // Two Pro videos may name the same free version; it belongs to one of them.
+    const free = pro && fullOf.get(video.previewTag) === video ? byTag.get(video.previewTag) : null;
+    return {
+      ...video,
+      pro,
+      freeVersion: free ? { tag: free.tag, title: free.title, durationSeconds: free.durationSeconds } : null,
+      fullVersion: full ? { tag: full.tag } : null,
+    };
+  });
 }
+
+// The real URL and how access is decided never leave the server; everything else is safe to hand to the browser.
+function publicVideo({ realUrl, realUrlType, runWorkflow, accessLevel, previewTag, categoryPro, freeVersion, fullVersion, ...video }) {
+  return { ...video, preview: freeVersion ? { durationSeconds: freeVersion.durationSeconds } : null };
+}
+
+const canPlay = (video, member) => !video.pro || member?.role === "member-pro";
 
 // Edits made in linkproxy show up within LIST_TTL_MS. A failed refresh keeps serving the old list.
 let cached = null;
@@ -83,14 +124,15 @@ async function loadEnabled() {
     `SELECT ${COLUMNS} FROM resources r LEFT JOIN categories c ON c.id = r.category_id ${thumbnailSizes.join("r.thumbnail")}
      WHERE r.is_enabled = 1 ORDER BY r.sort_order ASC, r.created_at DESC`
   );
-  return rows.map(toVideo);
+  return withAccess(rows.map(toVideo));
 }
 
-async function listEnabled() {
+// Every enabled video, free versions of Pro videos included.
+async function loadAll() {
   if (cached && Date.now() - cached.loadedAt < LIST_TTL_MS) return cached.videos;
   loading ||= loadEnabled()
     .then((videos) => {
-      cached = { videos, loadedAt: Date.now() };
+      cached = { videos, listed: videos.filter((video) => !video.fullVersion), loadedAt: Date.now() };
       return videos;
     })
     .catch((err) => {
@@ -105,9 +147,15 @@ async function listEnabled() {
   return loading;
 }
 
+/** The videos shown in lists, feeds and Up next. */
+async function listEnabled() {
+  await loadAll();
+  return cached.listed;
+}
+
 async function get(tag) {
   if (!isValidTag(tag)) return null;
-  return (await listEnabled()).find((video) => video.tag === tag) || null;
+  return (await loadAll()).find((video) => video.tag === tag) || null;
 }
 
 const PAGE_SIZE = 40;
@@ -168,4 +216,4 @@ async function addView(tag) {
   await getPool().query("UPDATE resources SET views = views + 1, updated_at = updated_at WHERE post_tag = ?", [tag]);
 }
 
-module.exports = { listEnabled, get, pageOf, addView, publicVideo, isValidTag };
+module.exports = { listEnabled, get, pageOf, addView, publicVideo, canPlay, isValidTag };

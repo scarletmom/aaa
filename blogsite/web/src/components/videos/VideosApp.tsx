@@ -24,6 +24,7 @@ import {
   type HistoryKind,
   type HistoryPage,
   openTerabox,
+  type ShortsList,
   recordTeraboxView,
   removeFromHistory,
   type TeraboxListing,
@@ -44,6 +45,7 @@ import ShortsFeed from './ShortsFeed';
 import TeraboxView from './TeraboxView';
 import { videoContainer } from './styles';
 import ProReturn from './ProReturn';
+import { UpgradeContext } from './ProOffer';
 import UpgradeDialog from './UpgradeDialog';
 import { type Loaded, useAccountLoad } from './useAccountLoad';
 import { useImageSearch } from './useImageSearch';
@@ -57,6 +59,7 @@ const SEARCH_DELAY_MS = 300;
 
 const NO_COMMENTS: Comment[] = [];
 const NO_VIDEOS: CatalogVideo[] = [];
+const NO_SHORTS: ShortsList = { shorts: NO_VIDEOS, lockedCount: 0 };
 
 const loadCatalog = (_request: string, token: string) => fetchVideos(token);
 const loadPage = (request: string, token: string) => fetchVideoPage(JSON.parse(request), token);
@@ -131,6 +134,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const allowed = session ? canWatchVideos(session.role) : false;
   const adFree = useAdFree(session);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const openUpgrade = useCallback(() => setUpgradeOpen(true), []);
   // Latched: ProReturn clears ?pro= from the address as soon as it shows.
   const [proReturn, setProReturn] = useState('');
   const [proSettled, setProSettled] = useState(false);
@@ -154,7 +158,8 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   // Member Lite watches with ads, so blocking them blocks the videos; a valid ad-free pass is never checked.
   const adBlock = useAdBlockCheck(hydrated && allowed && adFree === false && !confirmingPayment);
   const adsCleared = adFree !== null && (adBlock.status === 'off' || adBlock.status === 'clear');
-  const accountId = session && allowed && adsCleared ? session.id || session.name : null;
+  // With the role, so buying Pro loads the Pro shorts and play links instead of the kept ones.
+  const accountId = session && allowed && adsCleared ? `${session.id || session.name}:${session.role}` : null;
   const filter = `${searchWords}\n${channel}`;
   const page = pageTurn.filter === filter ? pageTurn.page : 1;
   const setPage = (next: number) => setPageTurn({ filter, page: next });
@@ -172,7 +177,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   if (categoryLoad.status === 'ready' && categoryLoad.data !== shownCategory?.page) setShownCategory({ slug: categorySlug, page: categoryLoad.data });
   const categoryShown = shownCategory?.slug === categorySlug ? shownCategory.page : null;
   const shortsLoad = useAccountLoad('shorts', accountId, '', loadShorts, { keepMs: CATALOG_KEEP_MS });
-  const shorts = shortsLoad.status === 'ready' ? shortsLoad.data : NO_VIDEOS;
+  const { shorts, lockedCount: lockedShorts } = shortsLoad.status === 'ready' ? shortsLoad.data : NO_SHORTS;
   const [teraboxTurn, setTeraboxTurn] = useState<{ sort: TeraboxSort; page: number }>({ sort: 'trending', page: 1 });
   const teraboxRequest = onTerabox ? JSON.stringify(teraboxTurn) : null;
   const teraboxLoad = useAccountLoad('terabox', accountId, teraboxRequest, loadTeraboxPage, { keepMs: CATALOG_KEEP_MS });
@@ -265,6 +270,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     <Catalog
       page={searchWords || channel ? shownPage : unwatched(shownPage)}
       shorts={searchWords || channel ? NO_VIDEOS : shorts}
+      lockedShorts={lockedShorts}
       channel={channel}
       onChannel={chooseChannel}
       sidebar={sidebar}
@@ -285,14 +291,16 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = null;
   } else if (shortId) {
     if (shortsLoad.status !== 'ready') content = loadStatus(shortsLoad);
-    else if (!shorts.length) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;
-    else content = <ShortsFeed shorts={shorts} startId={shortId} />;
+    else if (!shorts.length && !lockedShorts) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;
+    else content = <ShortsFeed shorts={shorts} lockedCount={lockedShorts} startId={shortId} />;
   } else if (activeId && detail.status !== 'ready') {
     content = loadStatus(detail);
   } else if (active && detail.status === 'ready') {
     content = <WatchView
         video={active}
         playEndpoint={detail.data.play}
+        access={detail.data.access}
+        fullVersion={detail.data.fullVersion}
         upNext={detail.data.related.slice(0, UP_NEXT_LIMIT)}
         moreVideos={catalogPage(false)}
         channelPoster={shownPage?.channels.find((c) => c.name === active.channel)?.avatar || undefined}
@@ -357,7 +365,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const activeTab: VideoTab = searching ? 'search' : onTerabox ? 'terabox' : activeId || shortId || onHistory ? null : 'home';
 
   return (
-    <>
+    <UpgradeContext.Provider value={openUpgrade}>
       <ViewerAds />
       <a href="#main" className="absolute -top-10 left-3 z-30 bg-fg px-3 py-2 text-bg focus:top-3">Skip to content</a>
       <VideoTopBar
@@ -391,6 +399,6 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
       />
       <AdBlockDialog check={adBlock} onUpgrade={() => setUpgradeOpen(true)} />
       {hydrated && session && proReturn && <ProReturn checkoutRef={proReturn} onSettled={settleProReturn} />}
-    </>
+    </UpgradeContext.Provider>
   );
 }
