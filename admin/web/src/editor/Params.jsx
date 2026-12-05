@@ -30,10 +30,10 @@ function Preview({ value, scope }) {
   return <div className={`preview${result.ok ? "" : " is-bad"}`}>{result.text || <span className="muted">Empty string</span>}</div>;
 }
 
-export function ExprField({ value, onChange, scope, multiline, placeholder }) {
+export function ExprField({ value, onChange, scope, multiline, placeholder, label }) {
   return (
     <div className="expr-field">
-      <CodeField value={value} onChange={onChange} variant={multiline ? "text" : "expression"} placeholder={placeholder} />
+      <CodeField value={value} onChange={onChange} variant={multiline ? "text" : "expression"} placeholder={placeholder} label={label} />
       <Preview value={value} scope={scope} />
     </div>
   );
@@ -176,7 +176,7 @@ function ConditionsEditor({ def, rows, onChange, scope, joiner, onRemapPorts }) 
   );
 }
 
-function JsonField({ value, onChange }) {
+function JsonField({ value, onChange, label }) {
   let error = null;
   try {
     JSON.parse(value || "{}");
@@ -185,7 +185,7 @@ function JsonField({ value, onChange }) {
   }
   return (
     <>
-      <CodeField variant="json" value={value} onChange={onChange} minHeight="120px" />
+      <CodeField variant="json" value={value} onChange={onChange} minHeight="120px" label={label} />
       {error && <div className="preview is-bad">{error}</div>}
     </>
   );
@@ -232,15 +232,15 @@ export function Params({ node, type, onParam, scope, deferredScope, onRemapPorts
       } else if (def.type === "multipart") {
         control = <MultipartEditor rows={value || []} onChange={set} scope={scope} />;
       } else if (def.type === "code") {
-        control = <CodeField variant="javascript" value={value} onChange={set} minHeight="300px" />;
+        control = <CodeField variant="javascript" value={value} onChange={set} minHeight="300px" label={def.label} />;
       } else if (def.type === "workflow") {
         control = <WorkflowSelect value={value} onChange={set} exclude={workflowId} usage="pipeline" />;
       } else if (def.type === "json") {
-        control = <JsonField value={value} onChange={set} />;
+        control = <JsonField value={value} onChange={set} label={def.label} />;
       } else if (plain) {
         control = <TextInput mono value={value ?? ""} placeholder={def.placeholder} onChange={(e) => set(e.target.value)} />;
       } else {
-        control = <ExprField value={value ?? ""} onChange={set} scope={scope} multiline={def.type === "text"} placeholder={def.placeholder} />;
+        control = <ExprField value={value ?? ""} onChange={set} scope={scope} multiline={def.type === "text"} placeholder={def.placeholder} label={def.label} />;
       }
 
       return (

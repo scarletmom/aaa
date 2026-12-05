@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Dialog } from "radix-ui";
+import { Maximize2, X } from "lucide-react";
 import CodeMirror from "@uiw/react-codemirror";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
@@ -6,6 +8,7 @@ import { EditorState } from "@codemirror/state";
 import { Decoration, EditorView, MatchDecorator, ViewPlugin } from "@codemirror/view";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
+import { Button, Tip } from "./controls.jsx";
 
 const theme = EditorView.theme(
   {
@@ -90,12 +93,15 @@ const VARIANTS = {
   json: { setup: full, extensions: () => [json(), highlight] },
 };
 
-export function CodeField({ value, onChange, variant = "expression", placeholder, minHeight, className = "" }) {
+const EXPANDABLE = new Set(["text", "javascript", "json"]);
+
+export function CodeField({ value, onChange, variant = "expression", placeholder, minHeight, height, label, expandable = EXPANDABLE.has(variant), className = "" }) {
   const config = VARIANTS[variant];
   const extensions = useMemo(() => [theme, ...config.extensions()], [config]);
+  const [expanded, setExpanded] = useState(false);
   const isExpr = (variant === "expression" || variant === "text") && String(value ?? "").includes("{{");
   return (
-    <div className={`field-box code-field code-${variant}${isExpr ? " is-expr" : ""} ${className}`}>
+    <div className={`field-box code-field code-${variant}${isExpr ? " is-expr" : ""}${expandable ? " is-expandable" : ""} ${className}`}>
       <CodeMirror
         value={value ?? ""}
         onChange={onChange}
@@ -104,8 +110,38 @@ export function CodeField({ value, onChange, variant = "expression", placeholder
         extensions={extensions}
         placeholder={placeholder}
         minHeight={minHeight}
+        height={height}
         indentWithTab={variant === "javascript" || variant === "json"}
       />
+      {expandable && (
+        <>
+          <Tip label="Open a larger editor" side="left">
+            <button type="button" className="code-expand-btn" aria-label="Open a larger editor" onClick={() => setExpanded(true)}>
+              <Maximize2 size={13} strokeWidth={1.75} />
+            </button>
+          </Tip>
+          <ExpandedEditor open={expanded} onOpenChange={setExpanded} title={label || "Edit"} value={value} onChange={onChange} variant={variant} placeholder={placeholder} />
+        </>
+      )}
     </div>
+  );
+}
+
+function ExpandedEditor({ open, onOpenChange, title, ...field }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay code-expand-overlay" />
+        <Dialog.Content className="dialog code-expand" aria-describedby={undefined}>
+          <div className="code-expand-head">
+            <Dialog.Title className="dialog-title">{title}</Dialog.Title>
+            <Dialog.Close asChild>
+              <Button variant="ghost" size="sm" icon={X} aria-label="Close" />
+            </Dialog.Close>
+          </div>
+          <CodeField {...field} height="100%" expandable={false} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

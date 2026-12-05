@@ -195,6 +195,72 @@
   max-height: 520px;
 }
 
+.code-field.is-expandable {
+  position: relative;
+}
+
+.code-expand-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text-2);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity var(--menu) var(--ease), color var(--menu) var(--ease);
+}
+
+.code-field:hover .code-expand-btn,
+.code-expand-btn:focus-visible {
+  opacity: 1;
+}
+
+.code-expand-btn:hover {
+  color: var(--text);
+}
+
+/* above the node panel, which sits on the ordinary dialog layer */
+.overlay.code-expand-overlay {
+  z-index: 40;
+}
+
+.dialog.code-expand {
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(1100px, calc(100vw - 48px));
+  height: calc(100vh - 48px);
+  padding: 16px 20px 20px;
+}
+
+.code-expand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.code-expand .code-field {
+  flex: 1;
+  min-height: 0;
+}
+
+.code-expand .code-field > div,
+.code-expand .code-field .cm-editor {
+  height: 100%;
+  max-height: none;
+}
+
+.code-expand .code-field.code-text .cm-content {
+  min-height: 100%;
+}
+
 .code-field.code-expression .cm-scroller {
   overflow-x: auto;
   scrollbar-width: none;
