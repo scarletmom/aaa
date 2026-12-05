@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Ellipsis, Eye, EyeOff, PencilLine, Plus, Search, Trash2 } from "lucide-react";
+import { Crown, Ellipsis, Eye, EyeOff, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, shortPath } from "../lib/content.js";
-import { Button, Switch, TextInput, Tip } from "../ui/controls.jsx";
+import { Button, Segmented, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { AccessPill, SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+
+const ACCESS_OPTIONS = [
+  { value: "free", label: "Free" },
+  { value: "pro", label: "Pro" },
+];
 
 export default function Shorts() {
   const phone = usePhone();
@@ -38,6 +43,17 @@ export default function Shorts() {
       setShorts((list) => list.map((s) => (s.id === short.id ? { ...s, enabled } : s)));
       toast(enabled ? "Short is live" : "Short is hidden from the site");
     } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  const setFree = async (short, free) => {
+    setShorts((list) => list.map((s) => (s.id === short.id ? { ...s, free } : s)));
+    try {
+      await api(`/api/shorts/${short.id}/free`, { method: "POST", body: { free } });
+      toast(free ? `“${short.title}” is free to watch` : `“${short.title}” is for Member Pro`);
+    } catch (err) {
+      setShorts((list) => list.map((s) => (s.id === short.id ? { ...s, free: !free } : s)));
       toast(err.message, "error");
     }
   };
@@ -118,9 +134,10 @@ export default function Shorts() {
             </Tip>
           </div>
           <div className="cat-list">
-            <div className="media-row cat-head">
+            <div className="media-row has-access cat-head">
               <span>Short</span>
               <span className="col-category">Category</span>
+              <span>Access</span>
               <span>Visibility</span>
               <span className="col-date">Created</span>
               <span />
@@ -130,7 +147,7 @@ export default function Shorts() {
               return (
                 <div
                   key={short.id}
-                  className={`media-row${short.enabled ? "" : " is-off"}`}
+                  className={`media-row has-access${short.enabled ? "" : " is-off"}`}
                   role="link"
                   tabIndex={0}
                   onClick={open}
@@ -141,12 +158,18 @@ export default function Shorts() {
                     <span className="media-text">
                       <span className="media-title">
                         {short.title}
-                        {short.free && <AccessPill>Free preview</AccessPill>}
                       </span>
                       <span className="media-sub mono">{short.videoUrl}</span>
                     </span>
                   </span>
                   <span className="col-category">{short.category?.name || <span className="muted">—</span>}</span>
+                  <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <Segmented
+                      value={short.free ? "free" : "pro"}
+                      onChange={(next) => (next === "free") !== short.free && setFree(short, next === "free")}
+                      options={ACCESS_OPTIONS}
+                    />
+                  </span>
                   <span>
                     <span className={`visibility${short.enabled ? " is-live" : ""}`}>
                       <span className="dot" />
@@ -159,6 +182,9 @@ export default function Shorts() {
                       trigger={<Button variant="ghost" size="sm" icon={Ellipsis} aria-label="Short actions" />}
                       items={[
                         { label: "Edit", icon: PencilLine, onSelect: open },
+                        short.free
+                          ? { label: "Make Pro", icon: Crown, onSelect: () => setFree(short, false) }
+                          : { label: "Make free", icon: Crown, onSelect: () => setFree(short, true) },
                         { label: short.enabled ? "Disable" : "Enable", icon: short.enabled ? EyeOff : Eye, onSelect: () => setEnabled(short, !short.enabled) },
                         "separator",
                         { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(short) },

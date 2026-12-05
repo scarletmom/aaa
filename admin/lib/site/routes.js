@@ -155,6 +155,15 @@ router.post(
 );
 
 router.post(
+  "/posts/:tag/access",
+  handle(async (req, res) => {
+    const accessLevel = posts.accessLevelOf(req.body?.accessLevel);
+    const ok = await posts.setAccessLevel(req.params.tag, accessLevel);
+    return ok ? res.json({ accessLevel }) : res.status(404).json({ error: "Post not found" });
+  })
+);
+
+router.post(
   "/posts/:tag/move",
   handle(async (req, res) => res.json({ moved: await posts.move(req.params.tag, req.body?.direction === "up" ? "up" : "down") }))
 );
@@ -244,6 +253,14 @@ router.post(
   handle(async (req, res) => {
     const enabled = Boolean(req.body?.enabled);
     return (await shorts.setEnabled(req.params.id, enabled)) ? res.json({ enabled }) : res.status(404).json({ error: "Short not found" });
+  })
+);
+
+router.post(
+  "/shorts/:id/free",
+  handle(async (req, res) => {
+    const free = Boolean(req.body?.free);
+    return (await shorts.setFree(req.params.id, free)) ? res.json({ free }) : res.status(404).json({ error: "Short not found" });
   })
 );
 

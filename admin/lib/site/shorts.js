@@ -125,6 +125,13 @@ async function setEnabled(id, enabled) {
   return result.affectedRows > 0;
 }
 
+async function setFree(id, free) {
+  const parsed = parseId(id);
+  if (!parsed) return false;
+  const [result] = await getPool().query("UPDATE shorts SET is_free = ? WHERE id = ?", [free ? 1 : 0, parsed]);
+  return result.affectedRows > 0;
+}
+
 async function remove(id) {
   const parsed = parseId(id);
   if (!parsed) return false;
@@ -164,4 +171,4 @@ async function insertMany(shorts, source) {
   return added;
 }
 
-module.exports = { list, get, create, update, setEnabled, remove, parseId, takenRemoteIdsAndUrls, insertMany };
+module.exports = { list, get, create, update, setEnabled, setFree, remove, parseId, takenRemoteIdsAndUrls, insertMany };

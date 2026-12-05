@@ -205,6 +205,11 @@ async function setEnabled(postTag, enabled) {
   return result.affectedRows > 0;
 }
 
+async function setAccessLevel(postTag, accessLevel) {
+  const [result] = await getPool().query("UPDATE resources SET access_level = ? WHERE post_tag = ?", [accessLevelOf(accessLevel), postTag]);
+  return result.affectedRows > 0;
+}
+
 async function move(postTag, direction) {
   const tags = (await list()).map((post) => post.postTag);
   const from = tags.indexOf(postTag);
@@ -236,6 +241,7 @@ module.exports = {
   insertMany,
   replaceThumbnail,
   setEnabled,
+  setAccessLevel,
   move,
   remove,
   isValidTag,

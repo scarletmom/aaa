@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ChevronDown, ChevronUp, Copy, CopyPlus, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
-import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
+import { Button, Segmented, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { AccessPill, SetupNotice, Thumb, isSetupError, postIsPro, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
@@ -30,6 +30,10 @@ const IMPORT = {
     </>
   ),
 };
+const ACCESS_OPTIONS = [
+  { value: "free", label: "Free" },
+  { value: "pro", label: "Pro" },
+];
 const ANY_CATEGORY = "any";
 const NO_CATEGORY = "none";
 
@@ -124,6 +128,17 @@ export default function Content() {
     try {
       await api(`/api/posts/${encodeURIComponent(post.postTag)}/enabled`, { method: "POST", body: { enabled } });
       toast(enabled ? `“${post.title}” is live again` : `“${post.title}” is disabled and now returns 404`);
+    } catch (err) {
+      toast(err.message, "error");
+      refresh();
+    }
+  };
+
+  const setAccess = async (post, accessLevel) => {
+    replace(post.postTag, { accessLevel });
+    try {
+      await api(`/api/posts/${encodeURIComponent(post.postTag)}/access`, { method: "POST", body: { accessLevel } });
+      toast(accessLevel === "pro" ? `“${post.title}” is for Member Pro` : `“${post.title}” is free to watch`);
     } catch (err) {
       toast(err.message, "error");
       refresh();
@@ -296,6 +311,7 @@ export default function Content() {
             <span />
             <span>Post</span>
             <span className="col-visibility">Visibility</span>
+            <span className="col-access">Access</span>
             <span className="col-visit">Final URL</span>
             <span className="col-category">Category</span>
             <span className="col-date">Date</span>
@@ -307,6 +323,7 @@ export default function Content() {
             const url = publicPostUrl(site.siteUrl, post.postTag);
             const blogUrl = blogsitePostUrl(site.blogsiteUrl, post.postTag);
             const open = () => navigate(postPath(post.postTag));
+            const access = postIsPro(post) ? "pro" : "free";
             return (
               <div key={post.postTag} className={`post-row${post.enabled ? "" : " is-off"}`} role="row">
                 <span className="post-move">
@@ -356,6 +373,9 @@ export default function Content() {
                     {post.enabled ? "Live" : "Disabled"}
                   </span>
                 </span>
+                <span className="col-access">
+                  <Segmented value={access} onChange={(next) => next !== access && setAccess(post, next)} options={ACCESS_OPTIONS} />
+                </span>
                 <span className="col-visit">
                   <Tip label="Run the Real URL through your workflows and open where a visitor ends up">
                     <Button size="sm" icon={SquareArrowOutUpRight} loading={visiting === post.postTag} onClick={() => visit(post)}>
@@ -375,6 +395,9 @@ export default function Content() {
                       { label: "Visit final URL", icon: SquareArrowOutUpRight, onSelect: () => visit(post) },
                       blogUrl && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(blogUrl, "_blank", "noopener") },
                       url && { label: "Copy video link", icon: Copy, onSelect: () => copyLink(url) },
+                      access === "pro"
+                        ? { label: "Make free", icon: Crown, onSelect: () => setAccess(post, "free") }
+                        : { label: "Make Pro", icon: Crown, onSelect: () => setAccess(post, "pro") },
                       { label: post.enabled ? "Disable" : "Enable", icon: post.enabled ? EyeOff : Eye, onSelect: () => setEnabled(post, !post.enabled) },
                       "separator",
                       { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(post) },

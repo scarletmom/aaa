@@ -68,7 +68,7 @@
 
 .post-row {
   display: grid;
-  grid-template-columns: 32px minmax(280px, 1fr) 104px 92px 140px 112px 72px 40px;
+  grid-template-columns: 32px minmax(280px, 1fr) 104px 104px 92px 140px 112px 72px 40px;
   align-items: center;
   gap: 16px;
   min-height: 92px;
@@ -826,6 +826,10 @@
   grid-template-columns: minmax(0, 1fr) 140px 104px 72px 112px 40px;
 }
 
+.media-row.has-access {
+  grid-template-columns: minmax(0, 1fr) 140px 104px 104px 112px 40px;
+}
+
 .media-row:first-child {
   border-top: 0;
 }
@@ -900,6 +904,10 @@
     grid-template-columns: minmax(0, 1fr) 96px 56px 40px;
   }
 
+  .media-row.has-access {
+    grid-template-columns: minmax(0, 1fr) 104px 96px 40px;
+  }
+
   .media-row .col-category,
   .media-row .col-date {
     display: none;
@@ -910,7 +918,7 @@
 
 @container content (max-width: 1040px) {
   .post-row {
-    grid-template-columns: 32px minmax(240px, 1fr) 96px 92px 120px 64px 40px;
+    grid-template-columns: 32px minmax(240px, 1fr) 96px 104px 92px 120px 64px 40px;
   }
 
   .post-row .col-date {
@@ -920,7 +928,7 @@
 
 @container content (max-width: 860px) {
   .post-row {
-    grid-template-columns: 32px minmax(0, 1fr) 96px 92px 64px 40px;
+    grid-template-columns: 32px minmax(0, 1fr) 96px 104px 92px 64px 40px;
   }
 
   .post-row .col-category {
@@ -967,6 +975,7 @@
 
   .post-row .post-move,
   .post-row .col-visibility,
+  .post-row .col-access,
   .post-row .col-visit,
   .post-row .col-views,
   .post-head > span:first-child {
