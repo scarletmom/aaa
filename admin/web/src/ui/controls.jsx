@@ -122,7 +122,7 @@ export function Checkbox({ checked, onChange, label, ...rest }) {
     <label className="check-row">
       <RCheckbox.Root className="checkbox" checked={checked} onCheckedChange={(value) => onChange(value === true)} {...rest}>
         <RCheckbox.Indicator>
-          <Check size={12} strokeWidth={2.5} />
+          {checked === "indeterminate" ? <Minus size={12} strokeWidth={2.5} /> : <Check size={12} strokeWidth={2.5} />}
         </RCheckbox.Indicator>
       </RCheckbox.Root>
       {label && <span>{label}</span>}

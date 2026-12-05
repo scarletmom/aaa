@@ -8,6 +8,7 @@ import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
 
 const ACCESS_OPTIONS = [
   { value: "free", label: "Free" },
@@ -36,6 +37,8 @@ export default function Shorts() {
     () => (shorts || []).filter((s) => !query || `${s.title} ${s.category?.name || ""}`.toLowerCase().includes(query)),
     [shorts, query]
   );
+  const visibleIds = useMemo(() => visible.map((s) => s.id), [visible]);
+  const selection = useSelection(visibleIds);
 
   const setEnabled = async (short, enabled) => {
     try {
@@ -133,9 +136,19 @@ export default function Shorts() {
               </span>
             </Tip>
           </div>
+          <BulkBar
+            selection={selection}
+            noun={["short", "shorts"]}
+            endpoint="/api/shorts/delete"
+            description="They leave the Shorts shelf and feed. This can't be undone."
+            onDeleted={(ids) => setShorts((list) => list.filter((s) => !ids.has(s.id)))}
+          />
           <div className="cat-list">
             <div className="media-row has-access cat-head">
-              <span>Short</span>
+              <span className="head-main">
+                <HeadSelect selection={selection} ids={visibleIds} label="Select all shorts" />
+                Short
+              </span>
               <span className="col-category">Category</span>
               <span>Access</span>
               <span>Visibility</span>
@@ -154,6 +167,7 @@ export default function Shorts() {
                   onKeyDown={(e) => e.key === "Enter" && open()}
                 >
                   <span className="media-main">
+                    <RowSelect selection={selection} id={short.id} label={`Select ${short.title}`} />
                     <Thumb src={short.thumbnailSmall || short.thumbnail} duration={short.durationSeconds} show={showThumbs} size="short" />
                     <span className="media-text">
                       <span className="media-title">

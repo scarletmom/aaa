@@ -808,6 +808,44 @@
   color: var(--text-3);
 }
 
+/* ---- selecting rows to delete together ---- */
+
+.bulk-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg, 12px);
+  background: var(--raised);
+  box-shadow: var(--float);
+  animation: fade-in var(--menu) var(--ease);
+}
+
+.bulk-count {
+  font-weight: 500;
+}
+
+.row-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.post-main .row-select {
+  align-self: center;
+}
+
 /* ---- shorts and Terabox video lists ---- */
 
 .media-row {

@@ -93,6 +93,15 @@ const withoutItems = ({ items, ...result }) => result;
 
 const handle = (fn) => (req, res, next) => fn(req, res).catch(next);
 
+const MAX_BULK = 10000;
+
+function bulkIds(body) {
+  const ids = body?.ids;
+  if (!Array.isArray(ids) || !ids.length) throw new InputError({ ids: "Pick at least one row." });
+  if (ids.length > MAX_BULK) throw new InputError({ ids: `Delete up to ${MAX_BULK.toLocaleString()} at a time.` });
+  return ids.map(String);
+}
+
 const router = express.Router();
 
 router.get("/site", (req, res) =>
@@ -184,6 +193,8 @@ router.post(
 
 router.delete("/posts/:tag", handle(async (req, res) => res.json({ deleted: await posts.remove(req.params.tag) })));
 
+router.post("/posts/delete", handle(async (req, res) => res.json({ deleted: await posts.removeMany(bulkIds(req.body)) })));
+
 router.get("/visits", handle(async (req, res) => res.json(await visits.list(req.query))));
 
 router.get("/categories", handle(async (req, res) => res.json(await categories.list())));
@@ -266,6 +277,8 @@ router.post(
 
 router.delete("/shorts/:id", handle(async (req, res) => res.json({ deleted: await shorts.remove(req.params.id) })));
 
+router.post("/shorts/delete", handle(async (req, res) => res.json({ deleted: await shorts.removeMany(bulkIds(req.body)) })));
+
 router.get("/terabox-videos", handle(async (req, res) => res.json(await teraboxVideos.list())));
 
 router.get("/terabox-videos/thumbnail-uploads", (req, res) => res.json(teraboxImport.thumbnailUploads.status()));
@@ -305,6 +318,8 @@ router.put(
 );
 
 router.delete("/terabox-videos/:id", handle(async (req, res) => res.json({ deleted: await teraboxVideos.remove(req.params.id) })));
+
+router.post("/terabox-videos/delete", handle(async (req, res) => res.json({ deleted: await teraboxVideos.removeMany(bulkIds(req.body)) })));
 
 router.get("/users", handle(async (req, res) => res.json(await accounts.list(req.query))));
 

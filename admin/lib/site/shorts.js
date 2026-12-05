@@ -139,6 +139,13 @@ async function remove(id) {
   return result.affectedRows > 0;
 }
 
+async function removeMany(ids) {
+  const parsed = ids.map(parseId).filter(Boolean);
+  if (!parsed.length) return 0;
+  const [result] = await getPool().query("DELETE FROM shorts WHERE id IN (?)", [parsed]);
+  return result.affectedRows;
+}
+
 /** Remote ids already saved for `source` and every video URL, lower-cased (the table's collation ignores case). */
 async function takenRemoteIdsAndUrls(source) {
   await ensureImportColumns();
@@ -171,4 +178,4 @@ async function insertMany(shorts, source) {
   return added;
 }
 
-module.exports = { list, get, create, update, setEnabled, setFree, remove, parseId, takenRemoteIdsAndUrls, insertMany };
+module.exports = { list, get, create, update, setEnabled, setFree, remove, removeMany, parseId, takenRemoteIdsAndUrls, insertMany };

@@ -9,6 +9,7 @@ import { AccessPill, SetupNotice, Thumb, isSetupError, postIsPro, useThumbnailsP
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
 
 const TABS = [
   { value: "all", label: "All" },
@@ -117,6 +118,8 @@ export default function Content() {
       }),
     [posts, tab, category, query]
   );
+  const visibleTags = useMemo(() => visible.map((post) => post.postTag), [visible]);
+  const selection = useSelection(visibleTags);
 
   // The server swaps a post with its neighbour in the full list, so arrows only make sense unfiltered.
   const canReorder = tab === "all" && category === ANY_CATEGORY && !query;
@@ -306,109 +309,122 @@ export default function Content() {
           </Button>
         </div>
       ) : (
-        <div className="post-list" role="table" aria-label="Posts">
-          <div className="post-row post-head" role="row">
-            <span />
-            <span>Post</span>
-            <span className="col-visibility">Visibility</span>
-            <span className="col-access">Access</span>
-            <span className="col-visit">Final URL</span>
-            <span className="col-category">Category</span>
-            <span className="col-date">Date</span>
-            <span className="col-views">Views</span>
-            <span />
-          </div>
-          {visible.map((post) => {
-            const index = posts.indexOf(post);
-            const url = publicPostUrl(site.siteUrl, post.postTag);
-            const blogUrl = blogsitePostUrl(site.blogsiteUrl, post.postTag);
-            const open = () => navigate(postPath(post.postTag));
-            const access = postIsPro(post) ? "pro" : "free";
-            return (
-              <div key={post.postTag} className={`post-row${post.enabled ? "" : " is-off"}`} role="row">
-                <span className="post-move">
-                  {canReorder && (
-                    <>
-                      <button type="button" className="move-btn" aria-label="Move up" disabled={index === 0} onClick={() => move(index, "up")}>
-                        <ChevronUp size={16} strokeWidth={1.75} />
-                      </button>
-                      <button type="button" className="move-btn" aria-label="Move down" disabled={index === posts.length - 1} onClick={() => move(index, "down")}>
-                        <ChevronDown size={16} strokeWidth={1.75} />
-                      </button>
-                    </>
-                  )}
-                </span>
-                <span className="post-main">
-                  <button type="button" className="post-thumb-btn" onClick={open} aria-label={`Edit ${post.title}`}>
-                    <Thumb src={post.thumbnailSmall || post.thumbnail} duration={post.durationSeconds} show={showThumbs} />
-                  </button>
-                  <span className="post-text">
-                    <button type="button" className="post-title" onClick={open}>
-                      {post.title}
-                      {postIsPro(post) && <AccessPill pro>Pro</AccessPill>}
-                      {freeVersions.has(post.postTag) && <AccessPill>Free version</AccessPill>}
-                    </button>
-                    <span className="post-desc">{post.description}</span>
-                    {(url || blogUrl) && (
-                      <span className="post-actions">
-                        {url && (
-                          <button type="button" className="row-chip" onClick={() => copyLink(url)}>
-                            <Copy size={14} strokeWidth={1.75} />
-                            Copy link
-                          </button>
-                        )}
-                        {blogUrl && (
-                          <a className="row-chip" href={blogUrl} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink size={14} strokeWidth={1.75} />
-                            Visit site
-                          </a>
-                        )}
-                      </span>
+        <>
+          <BulkBar
+            selection={selection}
+            noun={["post", "posts"]}
+            endpoint="/api/posts/delete"
+            description="Their /r links stop working and they leave the site. This can't be undone."
+            onDeleted={(tags) => setPosts((list) => list.filter((post) => !tags.has(post.postTag)))}
+          />
+          <div className="post-list" role="table" aria-label="Posts">
+            <div className="post-row post-head" role="row">
+              <span />
+              <span className="head-main">
+                <HeadSelect selection={selection} ids={visibleTags} label="Select all posts" />
+                Post
+              </span>
+              <span className="col-visibility">Visibility</span>
+              <span className="col-access">Access</span>
+              <span className="col-visit">Final URL</span>
+              <span className="col-category">Category</span>
+              <span className="col-date">Date</span>
+              <span className="col-views">Views</span>
+              <span />
+            </div>
+            {visible.map((post) => {
+              const index = posts.indexOf(post);
+              const url = publicPostUrl(site.siteUrl, post.postTag);
+              const blogUrl = blogsitePostUrl(site.blogsiteUrl, post.postTag);
+              const open = () => navigate(postPath(post.postTag));
+              const access = postIsPro(post) ? "pro" : "free";
+              return (
+                <div key={post.postTag} className={`post-row${post.enabled ? "" : " is-off"}`} role="row">
+                  <span className="post-move">
+                    {canReorder && (
+                      <>
+                        <button type="button" className="move-btn" aria-label="Move up" disabled={index === 0} onClick={() => move(index, "up")}>
+                          <ChevronUp size={16} strokeWidth={1.75} />
+                        </button>
+                        <button type="button" className="move-btn" aria-label="Move down" disabled={index === posts.length - 1} onClick={() => move(index, "down")}>
+                          <ChevronDown size={16} strokeWidth={1.75} />
+                        </button>
+                      </>
                     )}
                   </span>
-                </span>
-                <span className="col-visibility">
-                  <span className={`visibility${post.enabled ? " is-live" : ""}`}>
-                    <span className="dot" />
-                    {post.enabled ? "Live" : "Disabled"}
+                  <span className="post-main">
+                    <RowSelect selection={selection} id={post.postTag} label={`Select ${post.title}`} />
+                    <button type="button" className="post-thumb-btn" onClick={open} aria-label={`Edit ${post.title}`}>
+                      <Thumb src={post.thumbnailSmall || post.thumbnail} duration={post.durationSeconds} show={showThumbs} />
+                    </button>
+                    <span className="post-text">
+                      <button type="button" className="post-title" onClick={open}>
+                        {post.title}
+                        {postIsPro(post) && <AccessPill pro>Pro</AccessPill>}
+                        {freeVersions.has(post.postTag) && <AccessPill>Free version</AccessPill>}
+                      </button>
+                      <span className="post-desc">{post.description}</span>
+                      {(url || blogUrl) && (
+                        <span className="post-actions">
+                          {url && (
+                            <button type="button" className="row-chip" onClick={() => copyLink(url)}>
+                              <Copy size={14} strokeWidth={1.75} />
+                              Copy link
+                            </button>
+                          )}
+                          {blogUrl && (
+                            <a className="row-chip" href={blogUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink size={14} strokeWidth={1.75} />
+                              Visit site
+                            </a>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-                <span className="col-access">
-                  <Segmented value={access} onChange={(next) => next !== access && setAccess(post, next)} options={ACCESS_OPTIONS} />
-                </span>
-                <span className="col-visit">
-                  <Tip label="Run the Real URL through your workflows and open where a visitor ends up">
-                    <Button size="sm" icon={SquareArrowOutUpRight} loading={visiting === post.postTag} onClick={() => visit(post)}>
-                      Visit
-                    </Button>
-                  </Tip>
-                </span>
-                <span className="col-category post-category">{post.category?.name || <span className="muted">—</span>}</span>
-                <span className="col-date muted">{formatDate(post.createdAt)}</span>
-                <span className="col-views mono">{formatCount(post.views)}</span>
-                <span>
-                  <Menu
-                    trigger={<Button variant="ghost" size="sm" icon={Ellipsis} aria-label="Post actions" />}
-                    items={[
-                      { label: "Edit details", icon: PencilLine, onSelect: open },
-                      { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(post.postTag)) },
-                      { label: "Visit final URL", icon: SquareArrowOutUpRight, onSelect: () => visit(post) },
-                      blogUrl && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(blogUrl, "_blank", "noopener") },
-                      url && { label: "Copy video link", icon: Copy, onSelect: () => copyLink(url) },
-                      access === "pro"
-                        ? { label: "Make free", icon: Crown, onSelect: () => setAccess(post, "free") }
-                        : { label: "Make Pro", icon: Crown, onSelect: () => setAccess(post, "pro") },
-                      { label: post.enabled ? "Disable" : "Enable", icon: post.enabled ? EyeOff : Eye, onSelect: () => setEnabled(post, !post.enabled) },
-                      "separator",
-                      { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(post) },
-                    ]}
-                  />
-                </span>
-              </div>
-            );
-          })}
-          {visible.length === 0 && <div className="wf-none">{query ? `Nothing matches “${params.get("q")}”` : "No posts match these filters"}</div>}
-        </div>
+                  <span className="col-visibility">
+                    <span className={`visibility${post.enabled ? " is-live" : ""}`}>
+                      <span className="dot" />
+                      {post.enabled ? "Live" : "Disabled"}
+                    </span>
+                  </span>
+                  <span className="col-access">
+                    <Segmented value={access} onChange={(next) => next !== access && setAccess(post, next)} options={ACCESS_OPTIONS} />
+                  </span>
+                  <span className="col-visit">
+                    <Tip label="Run the Real URL through your workflows and open where a visitor ends up">
+                      <Button size="sm" icon={SquareArrowOutUpRight} loading={visiting === post.postTag} onClick={() => visit(post)}>
+                        Visit
+                      </Button>
+                    </Tip>
+                  </span>
+                  <span className="col-category post-category">{post.category?.name || <span className="muted">—</span>}</span>
+                  <span className="col-date muted">{formatDate(post.createdAt)}</span>
+                  <span className="col-views mono">{formatCount(post.views)}</span>
+                  <span>
+                    <Menu
+                      trigger={<Button variant="ghost" size="sm" icon={Ellipsis} aria-label="Post actions" />}
+                      items={[
+                        { label: "Edit details", icon: PencilLine, onSelect: open },
+                        { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(post.postTag)) },
+                        { label: "Visit final URL", icon: SquareArrowOutUpRight, onSelect: () => visit(post) },
+                        blogUrl && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(blogUrl, "_blank", "noopener") },
+                        url && { label: "Copy video link", icon: Copy, onSelect: () => copyLink(url) },
+                        access === "pro"
+                          ? { label: "Make free", icon: Crown, onSelect: () => setAccess(post, "free") }
+                          : { label: "Make Pro", icon: Crown, onSelect: () => setAccess(post, "pro") },
+                        { label: post.enabled ? "Disable" : "Enable", icon: post.enabled ? EyeOff : Eye, onSelect: () => setEnabled(post, !post.enabled) },
+                        "separator",
+                        { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(post) },
+                      ]}
+                    />
+                  </span>
+                </div>
+              );
+            })}
+            {visible.length === 0 && <div className="wf-none">{query ? `Nothing matches “${params.get("q")}”` : "No posts match these filters"}</div>}
+          </div>
+        </>
       )}
 
       <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={refresh} />

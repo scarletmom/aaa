@@ -9,6 +9,7 @@ import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
 
 const IMPORT = {
   title: "Import Terabox videos",
@@ -110,6 +111,8 @@ export default function TeraboxVideos() {
   const pages = Math.max(Math.ceil(visible.length / PAGE_SIZE), 1);
   const page = Math.min(Math.max(Number.parseInt(params.get("page"), 10) || 1, 1), pages);
   const shown = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const visibleIds = useMemo(() => visible.map((v) => v.id), [visible]);
+  const selection = useSelection(visibleIds);
   const goToPage = (next) => {
     setParams((current) => {
       const updated = new URLSearchParams(current);
@@ -202,9 +205,20 @@ export default function TeraboxVideos() {
               </span>
             </Tip>
           </div>
+          <BulkBar
+            selection={selection}
+            noun={["video", "videos"]}
+            endpoint="/api/terabox-videos/delete"
+            description="They leave the Terabox Videos page. Playing one of their links again on the site saves it as a new video. This can't be undone."
+            onDeleted={(ids) => setVideos((list) => list.filter((v) => !ids.has(v.id)))}
+            matching={{ count: visible.length, select: () => selection.setMany(visibleIds, true) }}
+          />
           <div className="cat-list" ref={listRef}>
             <div className="media-row has-views cat-head">
-              <span>Video</span>
+              <span className="head-main">
+                <HeadSelect selection={selection} ids={shown.map((v) => v.id)} label="Select every video on this page" />
+                Video
+              </span>
               <span className="col-category">Key</span>
               <span>Status</span>
               <span className="col-views">Views</span>
@@ -223,6 +237,7 @@ export default function TeraboxVideos() {
                   onKeyDown={(e) => e.key === "Enter" && open()}
                 >
                   <span className="media-main">
+                    <RowSelect selection={selection} id={video.id} label={`Select ${video.title}`} />
                     <Thumb src={video.thumbnailSmall || video.thumbnail} duration={video.duration} show={showThumbs} />
                     <span className="media-text">
                       <span className="media-title">{video.title}</span>

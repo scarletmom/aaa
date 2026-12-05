@@ -230,8 +230,16 @@ async function remove(postTag) {
   return result.affectedRows > 0;
 }
 
+async function removeMany(postTags) {
+  const tags = postTags.filter((tag) => typeof tag === "string" && tag);
+  if (!tags.length) return 0;
+  const [result] = await getPool().query("DELETE FROM resources WHERE post_tag IN (?)", [tags]);
+  return result.affectedRows;
+}
+
 module.exports = {
   list,
+  removeMany,
   get,
   exists,
   uniqueTag,

@@ -420,7 +420,8 @@
   border-color: rgb(var(--ink) / 0.3);
 }
 
-.checkbox[data-state="checked"] {
+.checkbox[data-state="checked"],
+.checkbox[data-state="indeterminate"] {
   background: var(--text);
   border-color: var(--text);
 }

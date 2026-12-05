@@ -97,6 +97,13 @@ async function remove(id) {
   return result.affectedRows > 0;
 }
 
+async function removeMany(ids) {
+  const parsed = ids.map(parseId).filter(Boolean);
+  if (!parsed.length) return 0;
+  const [result] = await getPool().query("DELETE FROM terabox_videos WHERE id IN (?)", [parsed]);
+  return result.affectedRows;
+}
+
 /** Lowercased keys and URLs already in the table; the unique indexes compare case-insensitively. */
 async function takenKeysAndUrls() {
   await ensureTable();
@@ -134,4 +141,4 @@ async function replaceThumbnail(key, from, to) {
   return result.affectedRows > 0;
 }
 
-module.exports = { list, get, keyTaken, urlTaken, update, remove, takenKeysAndUrls, insertMany, replaceThumbnail };
+module.exports = { list, get, keyTaken, urlTaken, update, remove, removeMany, takenKeysAndUrls, insertMany, replaceThumbnail };
