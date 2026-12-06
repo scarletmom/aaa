@@ -154,11 +154,10 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   }, [wantsPro, session, router]);
   // A buyer back from checkout is still Member Lite until the payment confirms; don't wall them meanwhile.
   const confirmingPayment = Boolean(proReturn) && !proSettled;
-  // Member Lite watches with ads, so blocking them blocks the videos; a valid ad-free pass is never checked.
+  // Member Lite watches with ads, so they're asked to allow them; a valid ad-free pass is never checked.
   const adBlock = useAdBlockCheck(hydrated && allowed && adFree === false && !confirmingPayment);
-  const adsCleared = adFree !== null && (adBlock.status === 'off' || adBlock.status === 'clear');
   // With the role, so buying Pro loads the Pro shorts and play links instead of the kept ones.
-  const accountId = session && allowed && adsCleared ? `${session.id || session.name}:${session.role}` : null;
+  const accountId = session && allowed && adFree !== null ? `${session.id || session.name}:${session.role}` : null;
   const filter = `${searchWords}\n${channel}`;
   const page = pageTurn.filter === filter ? pageTurn.page : 1;
   const setPage = (next: number) => setPageTurn({ filter, page: next });
@@ -283,10 +282,8 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = loadingMessage;
   } else if (!allowed) {
     content = <AccessGate session={session} />;
-  } else if (adFree === null || adBlock.status === 'checking') {
+  } else if (adFree === null) {
     content = loadingMessage;
-  } else if (adBlock.status === 'blocked') {
-    content = null;
   } else if (onShorts) {
     if (shortsLoad.status !== 'ready') content = loadStatus(shortsLoad);
     else if (!shorts.length) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;

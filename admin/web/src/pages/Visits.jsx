@@ -26,6 +26,8 @@ function timeAgo(iso) {
   return timeFormat.format(new Date(iso));
 }
 
+const percent = (share) => `${Math.round(share * 100)}%`;
+
 const place = (v) => [v.city, v.region].filter(Boolean).join(", ") || v.country || "Unknown location";
 
 function connectionText(v) {
@@ -87,6 +89,11 @@ function MemberSummary({ member, onClear }) {
               : `No visits recorded since they joined on ${formatDate(member.joinedAt)}`}
           </p>
           {signedOut > 0 && <p className="member-summary-note">{formatCount(signedOut)} of them were from the same browsers while signed out.</p>}
+          {member.adBlock?.count > 0 && (
+            <p className="member-summary-note">
+              Ads were blocked on {formatCount(member.adBlock.count)} page {member.adBlock.count === 1 ? "load" : "loads"}, last on {formatDate(member.adBlock.lastAt)}.
+            </p>
+          )}
         </div>
         <div className="member-summary-actions">
           <Link to={`/users?q=${encodeURIComponent(member.name)}`} className="btn btn-ghost btn-sm">
@@ -257,7 +264,31 @@ export default function Visits() {
             <Stat label="Last 24 hours" value={formatCount(summary.today)} note="page views" />
             <Stat label="Last 7 days" value={formatCount(summary.week)} note="page views" />
             <Stat label="Visitors" value={formatCount(summary.visitorsWeek)} note="unique, last 7 days" />
+            {summary.adBlock && (
+              <Stat
+                label="Ad blocker"
+                value={percent(summary.adBlock.share)}
+                note={`${formatCount(summary.adBlock.visitorsWeek)} visitors, ${formatCount(summary.adBlock.week)} page loads, last 7 days`}
+              />
+            )}
           </div>
+          {summary.adBlock?.browsers.length > 0 && (
+            <div className="visit-countries" aria-label="Visitors blocking ads by browser, last 7 days">
+              <span className="member-facts-label">Blocking ads</span>
+              {summary.adBlock.browsers.map((b) => (
+                <span key={b.browser || "unknown"} className="visit-country">
+                  {b.browser || "Unknown browser"}
+                  <span className="mono">{formatCount(b.count)}</span>
+                </span>
+              ))}
+              {summary.adBlock.braveVisitors > 0 && (
+                <span className="visit-country" title="Brave identifies itself as Chrome; these visitors were on Brave">
+                  Brave Shields
+                  <span className="mono">{formatCount(summary.adBlock.braveVisitors)}</span>
+                </span>
+              )}
+            </div>
+          )}
           {summary.countries.length > 0 && (
             <div className="visit-countries" aria-label="Top countries, last 7 days">
               {summary.countries.map((c) => (

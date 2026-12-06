@@ -183,6 +183,12 @@ browser's network info, device, OS, browser, language and screen. linkproxy show
   number); any other token is ignored, so visits can't be pinned on someone else. The videos site has no
   sign-in, so its visits stay anonymous.
 - Gate tokens and stream links (`token=`, `endpoint=`, `url=`, `startapp=`) are cut from the stored path.
+- On the first page of each load, the site checks whether ads are blocked (ad requests refused or ad-looking
+  elements hidden). When they are, it sends `POST /api/visit/adblock` and the server stores a row in
+  `adblock_visits` (created on start, same retention) with the place, device, browser, whether it was Brave,
+  and which check caught it. linkproxy shows the share of visitors blocking ads under **Visits**. Blocking
+  ads doesn't stop anyone watching: Member Lite viewers are asked once per browser session to allow ads or
+  go Pro, and can carry on with the blocker.
 
 ## Endpoints
 
@@ -217,6 +223,7 @@ browser's network info, device, OS, browser, language and screen. linkproxy show
 | GET  | `/api/app/video?token=` | app token (+ `initData`) | `{ title, poster, channel, durationSeconds }` |
 | POST | `/api/app/claim` | `{ token, initData }` | `{ url }`: the video link to open |
 | POST | `/api/visit` | allowed `Origin` | `204`; records a page view (body is JSON sent as `text/plain`) |
+| POST | `/api/visit/adblock` | allowed `Origin` | `204`; records a page load with ads blocked (same body format) |
 
 Captcha endpoints allow 30 attempts per IP per 10 minutes.
 

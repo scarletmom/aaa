@@ -72,7 +72,8 @@ sections show a setup notice and Workflows keep working.
   where the member was last seen, and **Visits** in the plan dialog opens their visits.
 - **Visits**: page views with a member's name on the ones made while signed in. Picking a name (or
   `/visits?user=<public id>`) lists that member's visits, plus those from the same browsers while signed
-  out, with every place and device they've used. Search also matches member names.
+  out, with every place and device they've used. Search also matches member names. **Ad blocker** shows
+  the share of last week's visitors who blocked ads, by browser, and a member's page shows how often they did.
 
 ## Workspaces
 

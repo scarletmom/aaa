@@ -41,6 +41,34 @@ CREATE TABLE IF NOT EXISTS visits (
   KEY idx_visits_visitor (visitor_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
+// One row per page load where the browser blocked ads.
+const CREATE_ADBLOCK_VISITS = `
+CREATE TABLE IF NOT EXISTS adblock_visits (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  created_at       TIMESTAMP(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  site             VARCHAR(16)     NOT NULL,
+  path             VARCHAR(512)    NULL,
+  visitor_id       VARCHAR(32)     NULL,
+  account_id       CHAR(64)        NULL,
+  ip               VARCHAR(45)     NOT NULL,
+  country_code     CHAR(2)         NULL,
+  country          VARCHAR(80)     NULL,
+  region           VARCHAR(120)    NULL,
+  city             VARCHAR(120)    NULL,
+  isp              VARCHAR(255)    NULL,
+  device           VARCHAR(16)     NULL,
+  os               VARCHAR(40)     NULL,
+  browser          VARCHAR(40)     NULL,
+  brave            TINYINT(1)      NOT NULL DEFAULT 0,
+  network_blocked  TINYINT(1)      NOT NULL DEFAULT 0,
+  cosmetic_blocked TINYINT(1)      NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_adblock_created (created_at),
+  KEY idx_adblock_site_created (site, created_at),
+  KEY idx_adblock_account (account_id, created_at),
+  KEY idx_adblock_visitor (visitor_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+
 const str = (value, max) => {
   const text = typeof value === "string" ? value.trim() : "";
   return text ? text.slice(0, max) : null;
@@ -92,6 +120,7 @@ const ADDED = [
 
 async function ensureTable() {
   await getPool().query(CREATE_VISITS);
+  await getPool().query(CREATE_ADBLOCK_VISITS);
   for (const [sql, alreadyThere] of ADDED) {
     await getPool()
       .query(sql)
@@ -138,8 +167,35 @@ async function record({ site, ip, userAgent, body, accountId = null }) {
   await getPool().query("INSERT INTO visits SET ?", [row]);
 }
 
+/** A page load where the browser blocked ads; `accountId` as for `record`. */
+async function recordAdBlock({ site, ip, userAgent, body, accountId = null }) {
+  const geo = geoip.lookup(ip);
+  const ua = parseUserAgent(userAgent || "");
+  const row = {
+    site,
+    path: str(body.path, 512),
+    visitor_id: /^[a-z0-9]{8,32}$/i.test(body.visitorId || "") ? body.visitorId : null,
+    account_id: accountId,
+    ip,
+    country_code: geo.countryCode,
+    country: geo.country,
+    region: geo.region,
+    city: geo.city,
+    isp: geo.isp,
+    device: ua.device,
+    os: ua.os,
+    browser: ua.browser,
+    brave: body.brave === true,
+    network_blocked: body.network === true,
+    cosmetic_blocked: body.cosmetic === true,
+  };
+  await getPool().query("INSERT INTO adblock_visits SET ?", [row]);
+}
+
 async function purge() {
-  await getPool().query("DELETE FROM visits WHERE created_at < NOW() - INTERVAL ? DAY", [config.visitRetentionDays]);
+  for (const table of ["visits", "adblock_visits"]) {
+    await getPool().query(`DELETE FROM ${table} WHERE created_at < NOW() - INTERVAL ? DAY`, [config.visitRetentionDays]);
+  }
 }
 
 async function start() {
@@ -149,4 +205,4 @@ async function start() {
   setInterval(clean, 24 * 60 * 60 * 1000).unref();
 }
 
-module.exports = { start, record, parseUserAgent };
+module.exports = { start, record, recordAdBlock, parseUserAgent };

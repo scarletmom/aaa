@@ -13,6 +13,10 @@ const BAIT_CLASSES = 'adsbox ad-banner ad-placement textads banner-ads pub_300x2
 export interface AdBlockResult {
   blocked: boolean;
   brave: boolean;
+  /** Ad requests were refused. */
+  network: boolean;
+  /** Ad-looking elements were hidden. */
+  cosmetic: boolean;
 }
 
 /** Whether the browser refused `url` before it could reach the network. */
@@ -66,6 +70,6 @@ let check: Promise<AdBlockResult> | null = null;
 /** Checked once per page load; reloading after allowing ads checks again. */
 export function detectAdBlock(): Promise<AdBlockResult> {
   check ||= Promise.all([networkBlocked(), baitHidden(), isBrave()])
-    .then(([network, cosmetic, brave]) => ({ blocked: network || cosmetic, brave }));
+    .then(([network, cosmetic, brave]) => ({ blocked: network || cosmetic, brave, network, cosmetic }));
   return check;
 }

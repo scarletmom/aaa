@@ -210,9 +210,8 @@ const siteByOrigin = new Map(
   ].map(([url, site]) => [new URL(url).origin, site])
 );
 
-// Page-view beacon from both sites. Sent as text/plain so the browser skips the CORS preflight.
-app.post(
-  "/api/visit",
+// Beacons from both sites, sent as text/plain so the browser skips the CORS preflight.
+const visitBeacon = (store) => [
   visitLimit,
   express.text({ type: "text/plain", limit: "4kb" }),
   wrap(async (req, res) => {
@@ -227,10 +226,13 @@ app.post(
     if (!body || typeof body !== "object") return res.sendStatus(400);
     // Only a live session's token links a visit to a member, so nobody can pin visits on someone else.
     const { account } = typeof body.account === "string" && body.account ? await signedIn(body.account) : {};
-    await visits.record({ site, ip: clientIp(req), userAgent: req.get("user-agent"), body, accountId: account?.publicId || null });
+    await store({ site, ip: clientIp(req), userAgent: req.get("user-agent"), body, accountId: account?.publicId || null });
     res.sendStatus(204);
-  })
-);
+  }),
+];
+
+app.post("/api/visit", ...visitBeacon(visits.record));
+app.post("/api/visit/adblock", ...visitBeacon(visits.recordAdBlock));
 
 // Step 1: the captcha in front of the video list.
 app.post("/api/pass", captchaLimit, wrap(requireCaptcha), (req, res) => {

@@ -80,6 +80,57 @@ function filters({ site, q, user }, linked) {
   return { where, args };
 }
 
+const noTable = (fallback) => (err) => {
+  if (err.errno === NO_TABLE) return fallback;
+  throw err;
+};
+
+// The videos server creates adblock_visits on its next start; until then this is null.
+async function adBlockSummary(base, visitorsWeek) {
+  const sql = (extra) => ["created_at >= NOW() - INTERVAL 7 DAY", ...base.where, ...extra].join(" AND ");
+  return Promise.all([
+    getPool().query(
+      `SELECT COUNT(*) AS week,
+              SUM(created_at >= NOW() - INTERVAL 1 DAY) AS today,
+              COUNT(DISTINCT COALESCE(visitor_id, ip)) AS visitors,
+              COUNT(DISTINCT CASE WHEN brave THEN COALESCE(visitor_id, ip) END) AS brave
+         FROM adblock_visits WHERE ${sql([])}`,
+      base.args
+    ),
+    getPool().query(
+      `SELECT browser, COUNT(DISTINCT COALESCE(visitor_id, ip)) AS count
+         FROM adblock_visits WHERE ${sql([])}
+        GROUP BY browser ORDER BY count DESC LIMIT 6`,
+      base.args
+    ),
+  ])
+    .then(([[[totals]], [browsers]]) => {
+      const visitors = Number(totals.visitors) || 0;
+      return {
+        today: Number(totals.today) || 0,
+        week: Number(totals.week) || 0,
+        visitorsWeek: visitors,
+        braveVisitors: Number(totals.brave) || 0,
+        // Blocked page loads come from visitors already counted in visits, so this stays at or under 100%.
+        share: visitorsWeek ? Math.min(1, visitors / visitorsWeek) : 0,
+        browsers: browsers.map((row) => ({ browser: row.browser, count: Number(row.count) })),
+      };
+    })
+    .catch(noTable(null));
+}
+
+async function memberAdBlock(user) {
+  const [[row]] = await getPool()
+    .query(
+      `SELECT COUNT(*) AS count, MAX(created_at) AS last_at FROM adblock_visits
+        WHERE account_id = ? OR (account_id IS NULL AND visitor_id IN
+          (SELECT visitor_id FROM visits WHERE account_id = ? AND visitor_id IS NOT NULL))`,
+      [user, user]
+    )
+    .catch(noTable([[{ count: 0, last_at: null }]]));
+  return { count: Number(row.count) || 0, lastAt: row.last_at };
+}
+
 async function membersByIds(ids) {
   if (!ids.length) return new Map();
   const [rows] = await getPool().query("SELECT public_id, full_name, role, pro_until FROM accounts WHERE public_id IN (?)", [ids]);
@@ -120,6 +171,7 @@ async function memberSummary(user) {
     browsers: Number(totals.browsers) || 0,
     places: places.map((row) => ({ code: row.code, country: row.country, region: row.region, city: row.city, count: Number(row.count), lastAt: row.last_at })),
     devices: devices.map((row) => ({ device: row.device, os: row.os, browser: row.browser, count: Number(row.count), lastAt: row.last_at })),
+    adBlock: await memberAdBlock(user),
   };
 }
 
@@ -138,11 +190,13 @@ async function summary(base) {
       GROUP BY country_code ORDER BY count DESC LIMIT 6`,
     base.args
   );
+  const visitorsWeek = Number(totals.visitors) || 0;
   return {
     today: Number(totals.today) || 0,
     week: Number(totals.week) || 0,
-    visitorsWeek: Number(totals.visitors) || 0,
+    visitorsWeek,
     countries: countries.map((row) => ({ code: row.code, name: row.name, count: Number(row.count) })),
+    adBlock: await adBlockSummary(base, visitorsWeek),
   };
 }
 

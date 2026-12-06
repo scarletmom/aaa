@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { detectAdBlock } from '@/lib/adBlock';
 import { useCurrentPage } from '@/lib/linkQuery';
 import { getSession } from '@/lib/session';
 
@@ -26,6 +27,27 @@ function visitorId(): string {
   }
 }
 
+function post(apiUrl: string, route: string, body: object) {
+  // A plain string body is sent as text/plain, which needs no CORS preflight.
+  fetch(`${apiUrl.replace(/\/+$/, '')}${route}`, {
+    method: 'POST', body: JSON.stringify(body), keepalive: true, credentials: 'omit',
+  }).catch(() => {});
+}
+
+/** Once per page load, so the admin can see how many visitors browse with ads blocked. */
+async function reportAdBlock(apiUrl: string, path: string) {
+  const { blocked, brave, network, cosmetic } = await detectAdBlock();
+  if (!blocked) return;
+  post(apiUrl, '/api/visit/adblock', {
+    path: withoutSecrets(path),
+    visitorId: visitorId(),
+    account: getSession()?.token,
+    brave,
+    network,
+    cosmetic,
+  });
+}
+
 function sendVisit(apiUrl: string, path: string, referrer: string) {
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection ?? {};
   const body = {
@@ -39,10 +61,7 @@ function sendVisit(apiUrl: string, path: string, referrer: string) {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     connection: { effectiveType: connection.effectiveType, downlink: connection.downlink, rtt: connection.rtt },
   };
-  // A plain string body is sent as text/plain, which needs no CORS preflight.
-  fetch(`${apiUrl.replace(/\/+$/, '')}/api/visit`, {
-    method: 'POST', body: JSON.stringify(body), keepalive: true, credentials: 'omit',
-  }).catch(() => {});
+  post(apiUrl, '/api/visit', body);
 }
 
 /** One page view per page shown, including pages opened without a reload. */
@@ -52,7 +71,9 @@ export default function VisitTracker({ apiUrl }: { apiUrl?: string }) {
 
   useEffect(() => {
     if (!path || !apiUrl || !/^https?:\/\//.test(apiUrl) || path === lastPath.current) return;
+    const firstView = lastPath.current === null;
     sendVisit(apiUrl, path, lastPath.current ? window.location.origin + lastPath.current : document.referrer);
+    if (firstView) reportAdBlock(apiUrl, path).catch(() => {});
     lastPath.current = path;
   }, [apiUrl, path]);
 
