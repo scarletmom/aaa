@@ -32,7 +32,7 @@ export default function ShortsShelf({ shorts }: { shorts: CatalogVideo[] }) {
   return (
     <section aria-labelledby={titleId} className="pb-10">
       <h2 id={titleId} className={blockTitle}>Shorts</h2>
-      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 scroll-px-4 sm:-mx-6 sm:gap-4 sm:px-6 sm:scroll-px-6">
+      <div className="no-scrollbar -mx-4 flex touch-pan-x touch-pan-y snap-x gap-3 overflow-x-auto overscroll-x-contain px-4 scroll-px-4 sm:-mx-6 sm:gap-4 sm:px-6 sm:scroll-px-6">
         {shorts.map((video) => <ShortCard key={video.id} video={video} />)}
       </div>
     </section>

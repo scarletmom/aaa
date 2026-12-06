@@ -111,7 +111,13 @@ const lockedShort = (short) => ({ ...short, videoUrl: "", type: undefined, locke
 async function forViewer(member) {
   const all = await listEnabled();
   if (member?.role === "member-pro") return { shorts: all };
-  return { shorts: all.map((short) => (short.free ? short : lockedShort(short))) };
+  return { shorts: freeFirst(all).map((short) => (short.free ? short : lockedShort(short))) };
+}
+
+// The newest free short leads, so the shelf and the Shorts tab open on one this viewer can play.
+function freeFirst(shorts) {
+  const at = shorts.findIndex((short) => short.free);
+  return at > 0 ? [shorts[at], ...shorts.slice(0, at), ...shorts.slice(at + 1)] : shorts;
 }
 
 module.exports = { listEnabled, forViewer };

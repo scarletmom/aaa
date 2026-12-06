@@ -172,6 +172,13 @@ export const CloudPlayIcon = (props: IconProps) => (
   </Svg>
 );
 
+export const ShortsIcon = ({ filled = false, ...props }: IconProps & { filled?: boolean }) => (
+  <Svg size={22} {...props}>
+    <rect x="6" y="2.8" width="12" height="18.4" rx="3" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" />
+    <path d="M10.4 9.3v5.4l4.4-2.7z" fill={filled ? 'var(--color-bg)' : 'currentColor'} />
+  </Svg>
+);
+
 export const UserIcon = (props: IconProps) => (
   <Svg size={22} {...props}>
     <circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" strokeWidth="1.8" />

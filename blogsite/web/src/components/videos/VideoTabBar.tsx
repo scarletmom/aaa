@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { teraboxTabUrl, videosUrl } from '@/lib/format';
+import { shortsTabUrl, teraboxTabUrl, videosUrl } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import LoginButton from '../auth/LoginButton';
 import UserMenu, { AvatarInitials } from '../auth/UserMenu';
-import { CloudPlayIcon, HomeIcon, SearchIcon, UserIcon } from '../ui/Icons';
+import { CloudPlayIcon, HomeIcon, SearchIcon, ShortsIcon, UserIcon } from '../ui/Icons';
 
-export type VideoTab = 'home' | 'terabox' | 'search' | null;
+export type VideoTab = 'home' | 'shorts' | 'terabox' | 'search' | null;
 
 interface VideoTabBarProps {
   active: VideoTab;
@@ -63,8 +63,11 @@ export default function VideoTabBar({ active, searchEnabled, onHome, onSearch }:
         <Link href={videosUrl} onClick={onHome} aria-current={active === 'home' ? 'page' : undefined} className={tabClass}>
           <TabContent icon={<HomeIcon filled={active === 'home'} />} label="Home" />
         </Link>
+        <Link href={shortsTabUrl} aria-current={active === 'shorts' ? 'page' : undefined} className={tabClass}>
+          <TabContent icon={<ShortsIcon filled={active === 'shorts'} />} label="Shorts" />
+        </Link>
         <Link href={teraboxTabUrl} aria-current={active === 'terabox' ? 'page' : undefined} className={tabClass}>
-          <TabContent icon={<CloudPlayIcon />} label="Terabox Videos" />
+          <TabContent icon={<CloudPlayIcon />} label="Terabox" />
         </Link>
         <button type="button" onClick={onSearch} disabled={!searchEnabled} aria-pressed={active === 'search'} className={tabClass}>
           <TabContent icon={<SearchIcon size={22} />} label="Search" />

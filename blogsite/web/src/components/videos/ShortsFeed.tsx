@@ -5,7 +5,7 @@ import { shortUrl } from '@/lib/format';
 import { isLockedShort, type CatalogVideo } from '@/lib/videos';
 import { cn } from '@/lib/cn';
 import { ChevronIcon, CrownIcon, LockIcon, MutedIcon, PlaySolidIcon, VolumeIcon } from '../ui/Icons';
-import { ProBadge, proButton, useUpgrade } from './ProOffer';
+import { proButton, useUpgrade } from './ProOffer';
 import { useStreamSource } from './useStreamSource';
 import { ChannelAvatar, videoStats } from './VideoCard';
 
@@ -68,7 +68,8 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
   }, [current, count, cycle.length]);
 
   useEffect(() => {
-    window.history.replaceState(null, '', shortUrl(currentShortId));
+    // The unpatched method, so Next.js doesn't re-render the page on every swipe (it reloaded the playing short).
+    History.prototype.replaceState.call(window.history, window.history.state, '', shortUrl(currentShortId));
   }, [currentShortId]);
 
   useEffect(() => {
@@ -199,7 +200,6 @@ function ShortSlide({ index, video, near, playing, muted, onMutedChange }: Short
           video.poster && <img src={video.poster} alt="" loading={near ? 'eager' : 'lazy'} decoding="async" className="size-full object-contain" />
         )}
         {locked && <LockedShortOffer />}
-        {video.pro && <ProBadge className="absolute top-3 left-3 px-2 py-0.5 text-[12.5px] shadow-sm shadow-black/40" />}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 pt-16 pb-6">
           {video.channel && (
@@ -226,7 +226,8 @@ interface ShortVideoProps {
 function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { failed, retry, attached } = useStreamSource(videoRef, video.sources);
-  const [paused, setPaused] = useState(true);
+  // Only a tap or a refused autoplay shows the play button, not the moment before a swiped-to short starts.
+  const [showPlayButton, setShowPlayButton] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -237,16 +238,17 @@ function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
     const element = videoRef.current;
     if (!element || !attached) return;
     if (!playing) {
+      // Rewinding waits until it plays again: a jump back now would flash while it's still sliding out of view.
       element.pause();
-      element.currentTime = 0;
       return;
     }
+    if (element.currentTime > 0) element.currentTime = 0;
     element.play().catch((error: DOMException) => {
       if (error.name !== 'NotAllowedError') return;
       // Browsers refuse sound without a recent tap, so start muted like Shorts and Reels do.
       element.muted = true;
       onMutedChange(true);
-      element.play().catch(() => { /* still refused: the paused overlay invites a tap */ });
+      element.play().catch(() => setShowPlayButton(true));
     });
   }, [playing, attached, onMutedChange]);
 
@@ -254,7 +256,10 @@ function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
     const element = videoRef.current;
     if (!element) return;
     if (element.paused) element.play().catch(() => {});
-    else element.pause();
+    else {
+      element.pause();
+      setShowPlayButton(true);
+    }
   };
 
   return (
@@ -266,8 +271,7 @@ function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
         preload="auto"
         poster={video.poster || undefined}
         onClick={togglePlay}
-        onPlay={() => setPaused(false)}
-        onPause={() => setPaused(true)}
+        onPlay={() => setShowPlayButton(false)}
         onTimeUpdate={(event) => {
           const { currentTime, duration } = event.currentTarget;
           setProgress(duration ? currentTime / duration : 0);
@@ -275,7 +279,7 @@ function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
         className="size-full cursor-pointer object-contain"
       />
 
-      {playing && paused && !failed && (
+      {playing && showPlayButton && !failed && (
         <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 grid size-16 -translate-1/2 place-items-center rounded-full bg-black/55">
           <PlaySolidIcon size={28} className="ml-1" />
         </span>

@@ -118,6 +118,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const teraboxLink = onTerabox ? searchParams.get('link') ?? '' : '';
   const categorySlug = !activeId && !onTerabox && !onChannels && !onHistory ? searchParams.get('category') ?? '' : '';
   const shortId = activeId ? null : searchParams.get('short');
+  const onShorts = Boolean(shortId) || (!activeId && searchParams.get('tab') === 'shorts');
   // In the address, so the channels page can link to a filtered home page and Back undoes a filter.
   const channel = searchParams.get('channel') ?? '';
   const requestedEpisode = Number(searchParams.get('ep')) || 0;
@@ -161,7 +162,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const filter = `${searchWords}\n${channel}`;
   const page = pageTurn.filter === filter ? pageTurn.page : 1;
   const setPage = (next: number) => setPageTurn({ filter, page: next });
-  const pageRequest = !imageSearch.search && !shortId ? JSON.stringify({ page, query: searchWords, channel }) : null;
+  const pageRequest = !imageSearch.search && !onShorts ? JSON.stringify({ page, query: searchWords, channel }) : null;
   const paged = useAccountLoad('page', accountId, pageRequest, loadPage, { keepMs: CATALOG_KEEP_MS });
   // The last page stays up while the next one loads.
   const [shownPage, setShownPage] = useState<VideoPage | null>(null);
@@ -219,7 +220,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
 
   const search = (value: string) => {
     setQuery(value);
-    if ((active || onTerabox || onChannels || onHistory || shortId || categorySlug) && value) router.push(channel ? channelUrl(channel) : videosUrl);
+    if ((active || onTerabox || onChannels || onHistory || onShorts || categorySlug) && value) router.push(channel ? channelUrl(channel) : videosUrl);
   };
 
   const openSearch = () => {
@@ -240,7 +241,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   const searchByImage = (file: File) => {
     setQuery('');
     imageSearch.start(file);
-    if (active || onTerabox || onChannels || onHistory || shortId || categorySlug) router.push(videosUrl);
+    if (active || onTerabox || onChannels || onHistory || onShorts || categorySlug) router.push(videosUrl);
   };
 
   const chooseChannel = (name: string) => router.push(name ? channelUrl(name) : videosUrl);
@@ -286,10 +287,10 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = loadingMessage;
   } else if (adBlock.status === 'blocked') {
     content = null;
-  } else if (shortId) {
+  } else if (onShorts) {
     if (shortsLoad.status !== 'ready') content = loadStatus(shortsLoad);
     else if (!shorts.length) content = <p className="py-24 text-center text-muted">There are no shorts to watch yet.</p>;
-    else content = <ShortsFeed shorts={shorts} startId={shortId} />;
+    else content = <ShortsFeed shorts={shorts} startId={shortId ?? ''} />;
   } else if (activeId && detail.status !== 'ready') {
     content = loadStatus(detail);
   } else if (active && detail.status === 'ready') {
@@ -359,7 +360,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
     content = catalogPage(true);
   }
 
-  const activeTab: VideoTab = searching ? 'search' : onTerabox ? 'terabox' : activeId || shortId || onHistory ? null : 'home';
+  const activeTab: VideoTab = searching ? 'search' : onTerabox ? 'terabox' : onShorts ? 'shorts' : activeId || onHistory ? null : 'home';
 
   return (
     <UpgradeContext.Provider value={openUpgrade}>

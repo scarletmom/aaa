@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
-import { teraboxTabUrl, videosUrl } from '@/lib/format';
+import { shortsTabUrl, teraboxTabUrl, videosUrl } from '@/lib/format';
 import AccountNav from '../auth/AccountNav';
 import { navToolClass } from '../site/ThemeToggle';
-import { CloseIcon, CloudPlayIcon, HomeIcon, ImageIcon, SearchIcon } from '../ui/Icons';
+import { CloseIcon, CloudPlayIcon, HomeIcon, ImageIcon, SearchIcon, ShortsIcon } from '../ui/Icons';
 import BrandMark from './BrandMark';
 import ImageSearchPanel from './ImageSearchPanel';
 import { videoContainer } from './styles';
@@ -156,6 +156,10 @@ export default function VideoTopBar({
             <Link href={videosUrl} onClick={onHome} title="Home" aria-current={active === 'home' ? 'page' : undefined} className={sectionLinkClass}>
               <HomeIcon size={18} filled={active === 'home'} />
               <span className="max-xl:sr-only">Home</span>
+            </Link>
+            <Link href={shortsTabUrl} title="Shorts" aria-current={active === 'shorts' ? 'page' : undefined} className={sectionLinkClass}>
+              <ShortsIcon size={18} filled={active === 'shorts'} />
+              <span className="max-xl:sr-only">Shorts</span>
             </Link>
             <Link href={teraboxTabUrl} title="Terabox Videos" aria-current={active === 'terabox' ? 'page' : undefined} className={sectionLinkClass}>
               <CloudPlayIcon size={18} />
