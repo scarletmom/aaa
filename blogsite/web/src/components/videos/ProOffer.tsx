@@ -75,22 +75,3 @@ export function PreviewEndCard({ fullDuration, onReplay }: { fullDuration: strin
     </div>
   );
 }
-
-/** Under the player while a free version plays in place of a Pro video. */
-export function PreviewBanner({ previewDuration, fullDuration }: { previewDuration: string | null; fullDuration: string | null }) {
-  const upgrade = useUpgrade();
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[14px] bg-amber-400/12 px-4 py-3 ring-1 ring-amber-400/40 max-sm:mx-0">
-      <span className="grid size-9 flex-none place-items-center rounded-full bg-amber-400 text-black">
-        <CrownIcon size={17} />
-      </span>
-      <p className="min-w-0 flex-1 text-[14px] leading-snug">
-        <span className="block font-semibold">You’re watching the free {previewDuration ? `${previewDuration} ` : ''}preview</span>
-        <span className="text-fg-2">The full {fullDuration ? `${fullDuration} ` : ''}video is for Member Pro, with no ads.</span>
-      </p>
-      <button type="button" onClick={upgrade} className={cn(proButton, 'h-10 text-[14px] max-sm:w-full')}>
-        Watch full video
-      </button>
-    </div>
-  );
-}

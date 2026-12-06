@@ -7,11 +7,11 @@ import { cn } from '@/lib/cn';
 import { categoryUrl, videoUrl } from '@/lib/format';
 import type { Comment } from '@/lib/comments';
 import type { CatalogVideo, Episode, VideoAccess } from '@/lib/videos';
-import { ChevronIcon } from '../ui/Icons';
+import { ChevronIcon, CrownIcon } from '../ui/Icons';
 import CommentsSection from './CommentsSection';
 import { blockTitle, watchTitle } from './styles';
 import EmbeddedPlayer from './EmbeddedPlayer';
-import { LockedPlayer, PreviewBanner, PreviewEndCard, ProBadge } from './ProOffer';
+import { LockedPlayer, PreviewEndCard, ProBadge, proButton, useUpgrade } from './ProOffer';
 import VideoCard, { ChannelAvatar, Thumb, videoStats } from './VideoCard';
 
 interface WatchViewProps {
@@ -84,7 +84,7 @@ export default function WatchView({ video, playEndpoint, access, fullVersion, up
           )}
         </div>
 
-        {previewing && <PreviewBanner previewDuration={access.preview?.duration ?? null} fullDuration={video.duration} />}
+        {previewing && <PreviewBanner video={video} />}
         {fullVersion && <FullVersionNote video={fullVersion} />}
 
         <h1 title={title} className={watchTitle}>{title}</h1>
@@ -134,6 +134,24 @@ export default function WatchView({ video, playEndpoint, access, fullVersion, up
         <CommentsSection key={video.id} videoId={video.id} seeds={comments} />
       </article>
     </WatchLayout>
+  );
+}
+
+/** Under the player while a free version plays in place of a Pro video. */
+function PreviewBanner({ video }: { video: CatalogVideo }) {
+  const upgrade = useUpgrade();
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-[14px] bg-surface p-2.5 max-sm:flex-wrap sm:pr-4">
+      <Thumb video={video} className="w-[132px] flex-none rounded-[10px] max-sm:w-[112px]" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[12px] font-bold tracking-[0.06em] text-amber-600 uppercase dark:text-amber-400">Full video available</span>
+        <span className="line-clamp-2 text-[14.5px] leading-[1.35] font-semibold">{video.title}</span>
+      </span>
+      <button type="button" onClick={upgrade} className={cn(proButton, 'h-10 flex-none text-[14px] max-sm:w-full')}>
+        <CrownIcon size={16} />
+        Watch full video
+      </button>
+    </div>
   );
 }
 
