@@ -3,6 +3,8 @@ export interface ProPlan {
   id: string;
   name: string;
   price: string;
+  /** The price before a discount, shown crossed out. */
+  originalPrice?: string;
   period: string;
   cta: string;
   badge?: string;

@@ -10,6 +10,7 @@ const shorts = require("./shorts");
 const teraboxVideos = require("./teraboxVideos");
 const teraboxImport = require("./teraboxImport");
 const postImport = require("./postImport");
+const proPlans = require("./proPlans");
 
 const {
   HTTP_URL,
@@ -112,7 +113,7 @@ router.get("/site", (req, res) =>
   })
 );
 
-router.use(["/posts", "/categories", "/visits", "/users", "/shorts", "/terabox-videos"], (req, res, next) => {
+router.use(["/posts", "/categories", "/visits", "/users", "/shorts", "/terabox-videos", "/pro-plans"], (req, res, next) => {
   if (db.configured) return next();
   res.status(503).json({ error: "The website database is not configured.", code: "no_database" });
 });
@@ -330,6 +331,10 @@ router.get(
     return account ? res.json(account) : res.status(404).json({ error: "Member not found" });
   })
 );
+
+router.get("/pro-plans", handle(async (req, res) => res.json(await proPlans.list())));
+
+router.put("/pro-plans", handle(async (req, res) => res.json(await proPlans.replaceAll(req.body))));
 
 router.put("/users/:key/plan", handle(async (req, res) => res.json(await accounts.setPlan(req.params.key, req.body))));
 

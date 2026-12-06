@@ -73,7 +73,10 @@ export default function ProPlanPicker({ plans, error, onRetry, value, onChange, 
             </span>
             <span className="text-[13px] text-muted">{item.period}</span>
           </span>
-          <span className="font-display text-[22px] font-bold tabular-nums">{item.price}</span>
+          <span className="flex flex-none flex-col items-end leading-tight">
+            {item.originalPrice && <s className="text-[13px] font-semibold text-muted tabular-nums" aria-label={`was ${item.originalPrice}`}>{item.originalPrice}</s>}
+            <span className="font-display text-[22px] font-bold tabular-nums">{item.price}</span>
+          </span>
         </label>
       ))}
     </fieldset>

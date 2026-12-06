@@ -1452,3 +1452,87 @@
   white-space: nowrap;
   font-size: 12px;
 }
+
+/* ---- Pro plans ---- */
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.plan-card.is-off .plan-preview {
+  opacity: 0.5;
+}
+
+.plan-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.plan-card-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.plan-card-switches {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.plan-preview {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.plan-preview-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.plan-preview-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.plan-preview-period {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.plan-preview-price {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  justify-self: end;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-preview-price s {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}

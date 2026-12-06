@@ -447,10 +447,14 @@ app.post(
   })
 );
 
-app.get("/api/pro/plans", gateLimit, (req, res) => {
-  res.set("Cache-Control", "private, max-age=300");
-  res.json({ plans: pro.listPlans() });
-});
+app.get(
+  "/api/pro/plans",
+  gateLimit,
+  wrap(async (req, res) => {
+    res.set("Cache-Control", "private, max-age=60");
+    res.json({ plans: await pro.listPlans() });
+  })
+);
 
 // Member Pro checkout: the buyer is sent to Dodo's page, which returns them to the blogsite's videos page.
 app.post(

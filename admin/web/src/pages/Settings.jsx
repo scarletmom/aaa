@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Check, ChevronRight, KeyRound, Layers, Monitor, Moon, Sun, Tags } from "lucide-react";
+import { Check, ChevronRight, Crown, KeyRound, Layers, Monitor, Moon, Sun, Tags } from "lucide-react";
 import { signOut } from "../lib/api.js";
 import { useSite } from "../lib/site.js";
 import { THEME_OPTIONS, useThemePref } from "../lib/theme.js";
@@ -59,6 +59,14 @@ export default function Settings() {
             {theme === value && <Check size={18} strokeWidth={2.25} className="settings-check" />}
           </button>
         ))}
+      </Group>
+
+      <Group title="Member Pro">
+        <Link to="/settings/pro-plans" className="settings-row">
+          <RowIcon icon={Crown} tone="light" />
+          <span className="settings-label">Plans and prices</span>
+          <ChevronRight size={18} strokeWidth={2} className="settings-chevron" />
+        </Link>
       </Group>
 
       <Group title="Manage">

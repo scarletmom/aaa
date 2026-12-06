@@ -3,42 +3,47 @@ const { config } = require("./config");
 const { getPool } = require("./db");
 const accounts = require("./accounts");
 
-// Prices in cents for the one Pay What You Want product. The blogsite reads them from GET /api/pro/plans.
-const PLANS = {
-  month: { name: "1 month", amount: 159, days: 30 },
-  quarter: { name: "3 months", amount: 299, days: 90 },
-  lifetime: { name: "Lifetime", amount: 999, days: null, badge: "Best value", featured: true },
-};
+const proPlans = require("./proPlans");
 
-// No longer sold, but a checkout started before the change can still be paid and must not fall through to lifetime.
-const RETIRED_PLAN_DAYS = { week: 14 };
+// Checkouts made before pro_checkouts stored their days were for these plans, priced in code back then.
+const LEGACY_PLAN_DAYS = { week: 14, month: 30, quarter: 90, lifetime: null };
 
-function planDays(planId) {
-  if (Object.hasOwn(PLANS, planId)) return PLANS[planId].days;
-  if (Object.hasOwn(RETIRED_PLAN_DAYS, planId)) return RETIRED_PLAN_DAYS[planId];
-  throw new Error(`unknown plan ${planId}`);
+/** The days a paid checkout grants (null for lifetime), stored when it started so admin edits can't change it. */
+function checkoutDays(checkout) {
+  if (checkout.days !== null) return checkout.days || null;
+  if (Object.hasOwn(LEGACY_PLAN_DAYS, checkout.plan)) return LEGACY_PLAN_DAYS[checkout.plan];
+  throw new Error(`unknown plan ${checkout.plan}`);
 }
 
 const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 
 // Longer timed plans show how much they save against buying the shortest one again and again.
-function savingsBadge(plan) {
-  const timed = Object.values(PLANS).filter((other) => other.days);
+function savingsBadge(plan, plans) {
+  const timed = plans.filter((other) => other.days);
+  if (!plan.days || !timed.length) return null;
   const shortest = timed.reduce((a, b) => (b.days < a.days ? b : a));
-  if (!plan.days || plan === shortest) return null;
+  if (plan === shortest) return null;
   const percent = Math.floor((1 - plan.amount / ((shortest.amount * plan.days) / shortest.days)) * 100);
   return percent >= 5 ? `Save ${percent}%` : null;
 }
 
+function discountBadge(plan) {
+  if (!plan.originalAmount || plan.originalAmount <= plan.amount) return null;
+  const percent = Math.floor((1 - plan.amount / plan.originalAmount) * 100);
+  return percent >= 1 ? `${percent}% off` : null;
+}
+
 /** The plans as the blogsite shows them, in display order. */
-function listPlans() {
-  return Object.entries(PLANS).map(([id, plan]) => {
+async function listPlans() {
+  const plans = await proPlans.listEnabled();
+  return plans.map((plan) => {
     const price = dollars(plan.amount);
-    const badge = plan.badge || savingsBadge(plan);
+    const badge = plan.badge || discountBadge(plan) || savingsBadge(plan, plans);
     return {
-      id,
+      id: plan.id,
       name: plan.name,
       price,
+      ...(plan.originalAmount > plan.amount && { originalPrice: dollars(plan.originalAmount) }),
       period: plan.days ? `${plan.days} days of Pro` : "Pay once, Pro forever",
       cta: `Get ${plan.name.toLowerCase()} for ${price}`,
       ...(badge && { badge }),
@@ -78,8 +83,23 @@ class ProError extends Error {
 const enabled = () => Boolean(config.dodo.apiKey);
 const apiBase = () => (config.dodo.apiKey.startsWith("dodo_live_") ? "https://live.dodopayments.com" : "https://test.dodopayments.com");
 
+async function addDaysColumn() {
+  const [rows] = await getPool().query(
+    "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_checkouts' AND COLUMN_NAME = 'days' LIMIT 1"
+  );
+  if (rows.length) return;
+  // 0 is lifetime; NULL marks a checkout from before plans were edited in the admin.
+  await getPool()
+    .query("ALTER TABLE pro_checkouts ADD COLUMN days INT UNSIGNED NULL AFTER amount")
+    .catch((err) => {
+      if (err.code !== "ER_DUP_FIELDNAME") throw err;
+    });
+}
+
 async function start() {
   await getPool().query(CREATE_CHECKOUTS);
+  await addDaysColumn();
+  await proPlans.ensureTable();
 }
 
 async function dodo(path, { method = "GET", body } = {}) {
@@ -101,18 +121,19 @@ async function dodo(path, { method = "GET", body } = {}) {
 /** Starts a Dodo checkout for `planId` and returns the page to send the buyer to. */
 async function createCheckout(account, planId) {
   if (!enabled()) throw new ProError("Payments aren't open yet. Please try again soon.", 503, "payments_off");
-  const plan = Object.hasOwn(PLANS, planId) ? PLANS[planId] : null;
-  if (!plan) throw new ProError("Choose a plan first.", 400, "bad_plan");
+  const plan = (await proPlans.listEnabled()).find((p) => p.id === planId);
+  if (!plan) throw new ProError("That plan isn't on sale any more. Please choose again.", 400, "bad_plan");
   if (account.role === accounts.ROLES.memberPro && !account.proUntil) {
     throw new ProError("Your account already has Pro for good.", 409, "already_pro");
   }
 
   const ref = crypto.randomBytes(12).toString("base64url");
-  await getPool().execute("INSERT INTO pro_checkouts (ref, account_key, plan, amount) VALUES (?, ?, ?, ?)", [
+  await getPool().execute("INSERT INTO pro_checkouts (ref, account_key, plan, amount, days) VALUES (?, ?, ?, ?, ?)", [
     ref,
     account.key,
     planId,
     plan.amount,
+    plan.days ?? 0,
   ]);
   const session = await dodo("/checkouts", {
     method: "POST",
@@ -188,12 +209,12 @@ async function settle(ref) {
   const connection = await getPool().getConnection();
   try {
     await connection.beginTransaction();
-    const [locked] = await connection.execute("SELECT account_key, plan, status FROM pro_checkouts WHERE ref = ? FOR UPDATE", [ref]);
+    const [locked] = await connection.execute("SELECT account_key, plan, days, status FROM pro_checkouts WHERE ref = ? FOR UPDATE", [ref]);
     if (locked[0].status !== "pending") {
       await connection.rollback();
       return locked[0].status;
     }
-    await accounts.grantPro(connection, locked[0].account_key, planDays(locked[0].plan));
+    await accounts.grantPro(connection, locked[0].account_key, checkoutDays(locked[0]));
     await connection.execute("UPDATE pro_checkouts SET status = 'paid', payment_id = ?, paid_at = NOW(3) WHERE ref = ?", [
       payment.payment_id,
       ref,
@@ -226,4 +247,4 @@ async function handleWebhook(event) {
   if (typeof ref === "string" && ref) await settle(ref);
 }
 
-module.exports = { PLANS, listPlans, ProError, enabled, start, createCheckout, confirm, verifyWebhook, handleWebhook };
+module.exports = { listPlans, ProError, enabled, start, createCheckout, confirm, verifyWebhook, handleWebhook };

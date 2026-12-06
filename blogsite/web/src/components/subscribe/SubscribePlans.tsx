@@ -94,7 +94,10 @@ export default function SubscribePlans({ siteName }: { siteName: string }) {
                 <span className="absolute -top-3 left-6 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11.5px] font-bold text-black">{plan.badge}</span>
               )}
               <h2 className="text-[16px] font-bold">{plan.name}</h2>
-              <p className="mt-3 font-display text-[42px] leading-none font-bold tabular-nums">{plan.price}</p>
+              <p className="mt-3 flex items-baseline gap-2.5 font-display text-[42px] leading-none font-bold tabular-nums">
+                {plan.price}
+                {plan.originalPrice && <s className="text-[18px] font-semibold text-muted" aria-label={`was ${plan.originalPrice}`}>{plan.originalPrice}</s>}
+              </p>
               <p className="mt-2 mb-6 text-[14px] text-muted">{plan.period}</p>
               <button
                 type="button"
