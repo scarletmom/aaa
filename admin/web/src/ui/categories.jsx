@@ -59,8 +59,9 @@ export function CategoryIdentity({ form, errors, set, autoFocus = false }) {
 
 const byName = (a, b) => a.name.localeCompare(b.name);
 
-// The category picker on post forms: searchable, and "New category…" creates one in a modal and selects it.
-export function CategorySelect({ value, onChange, categories, onCategoriesChange }) {
+// The category picker on post forms: searchable, and "New category…" creates one in a modal and selects it. With
+// `multiple`, `value` is a list of ids in the order they were picked, and picking toggles one without closing.
+export function CategorySelect({ value, onChange, categories, onCategoriesChange, multiple = false }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
@@ -71,24 +72,33 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
   const needle = search.trim().toLowerCase();
   const exact = categories.some((c) => c.name.toLowerCase() === needle);
   const items = [
-    ...(needle ? [] : [{ key: NO_CATEGORY, label: "None", muted: true }]),
+    ...(needle || multiple ? [] : [{ key: NO_CATEGORY, label: "None", muted: true }]),
     ...categories.filter((c) => !needle || c.name.toLowerCase().includes(needle)).map((c) => ({ key: String(c.id), label: c.name, category: c })),
     { key: NEW_CATEGORY, label: needle && !exact ? `Create “${search.trim()}”` : "New category…", create: true },
   ];
-  const selected = categories.find((c) => String(c.id) === value);
+  const isSelected = (key) => (multiple ? value.includes(key) : key === value);
+  const selected = multiple
+    ? value.map((key) => categories.find((c) => String(c.id) === key)).filter(Boolean)
+    : categories.filter((c) => String(c.id) === value);
 
   const openChange = (next) => {
     setOpen(next);
     if (next) {
       setSearch("");
-      setActive(Math.max(categories.findIndex((c) => String(c.id) === value) + 1, 0));
+      setActive(multiple ? 0 : Math.max(categories.findIndex((c) => String(c.id) === value) + 1, 0));
     }
   };
 
   const choose = (item) => {
-    if (item.create) pendingCreate.current = needle && !exact ? search.trim() : "";
-    else onChange(item.key);
-    setOpen(false);
+    if (item.create) {
+      pendingCreate.current = needle && !exact ? search.trim() : "";
+      setOpen(false);
+    } else if (multiple) {
+      onChange(value.includes(item.key) ? value.filter((key) => key !== item.key) : [...value, item.key]);
+    } else {
+      onChange(item.key);
+      setOpen(false);
+    }
   };
 
   const move = (step) => {
@@ -111,11 +121,13 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
     <>
       <Popover.Root open={open} onOpenChange={openChange}>
         <Popover.Trigger asChild>
-          <button type="button" className="field-box select-trigger category-trigger" aria-label="Category">
-            {selected ? (
+          <button type="button" className="field-box select-trigger category-trigger" aria-label={multiple ? "Categories" : "Category"}>
+            {selected.length ? (
               <span className="category-option">
-                <CategoryAvatar name={selected.name} src={selected.avatarSmall || selected.avatar} size={20} />
-                {selected.name}
+                {selected.map((category) => (
+                  <CategoryAvatar key={category.id} name={category.name} src={category.avatarSmall || category.avatar} size={20} />
+                ))}
+                <span className="category-option-label">{selected.map((category) => category.name).join(", ")}</span>
               </span>
             ) : (
               <span className="muted">None</span>
@@ -151,12 +163,12 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
               aria-label="Search categories"
             />
             {needle && items.length === 1 && <p className="form-hint category-empty">No category matches that search</p>}
-            <div ref={list} className="category-list" role="listbox" aria-label="Categories">
+            <div ref={list} className="category-list" role="listbox" aria-label="Categories" aria-multiselectable={multiple || undefined}>
               {items.map((item, index) => (
                 <div
                   key={item.key}
                   role="option"
-                  aria-selected={item.key === value}
+                  aria-selected={isSelected(item.key)}
                   className={`menu-item${item.create ? " category-create" : ""}`}
                   data-highlighted={index === active ? "" : undefined}
                   onMouseMove={() => setActive(index)}
@@ -168,7 +180,7 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
                     <CategoryAvatar name={item.category.name} src={item.category.avatarSmall || item.category.avatar} size={20} />
                   ) : null}
                   <span className={`category-option-label${item.muted ? " muted" : ""}`}>{item.label}</span>
-                  {item.key === value && (
+                  {isSelected(item.key) && (
                     <span className="menu-check">
                       <Check size={14} strokeWidth={2} />
                     </span>
@@ -185,7 +197,7 @@ export function CategorySelect({ value, onChange, categories, onCategoriesChange
         onOpenChange={(next) => !next && setCreating(null)}
         onCreated={(category) => {
           onCategoriesChange((current) => [...current.filter((c) => c.id !== category.id), category].sort(byName));
-          onChange(String(category.id));
+          onChange(multiple ? [...value, String(category.id)] : String(category.id));
         }}
       />
     </>

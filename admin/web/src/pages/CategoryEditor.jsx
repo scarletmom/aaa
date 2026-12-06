@@ -7,7 +7,7 @@ import { Button, Checkbox, Switch, TextInput } from "../ui/controls.jsx";
 import { CategoryIdentity } from "../ui/categories.jsx";
 import { Field, SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, isSetupError } from "../ui/site.jsx";
+import { SetupNotice, categoriesOf, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = { name: "", avatar: "", isPro: false, postTags: [] };
@@ -169,7 +169,7 @@ export default function CategoryEditor() {
               <div>
                 <h2>Posts</h2>
                 <p className="form-hint">
-                  <span className="mono">{selected.size}</span> selected. Picking a post from another category moves it here.
+                  <span className="mono">{selected.size}</span> selected. A post can be in several categories; picking one here keeps its others.
                 </p>
               </div>
             </div>
@@ -186,7 +186,7 @@ export default function CategoryEditor() {
                 <div className="post-picker-empty">Loading posts…</div>
               ) : (
                 shown.map((post) => {
-                  const elsewhere = post.category && post.category.id !== categoryId;
+                  const elsewhere = categoriesOf(post).filter((c) => c.id !== categoryId);
                   return (
                     <div key={post.postTag} className={`post-picker-row${post.enabled ? "" : " is-off"}`} onClick={() => toggle(post.postTag, !selected.has(post.postTag))}>
                       <span onClick={(e) => e.stopPropagation()}>
@@ -196,7 +196,11 @@ export default function CategoryEditor() {
                         <span className="post-picker-title">{post.title}</span>
                         <span className="post-picker-tag mono">?v={post.postTag}</span>
                       </span>
-                      {elsewhere && <span className="chip">{post.category.name}</span>}
+                      {elsewhere.map((c) => (
+                        <span key={c.id} className="chip">
+                          {c.name}
+                        </span>
+                      ))}
                       {!post.enabled && <span className="chip chip-off">Disabled</span>}
                     </div>
                   );

@@ -5,7 +5,7 @@ import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
 import { Button, Segmented, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { AccessPill, SetupNotice, Thumb, isSetupError, postIsPro, useThumbnailsPref } from "../ui/site.jsx";
+import { AccessPill, SetupNotice, Thumb, categoriesOf, isSetupError, postIsPro, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
@@ -50,7 +50,7 @@ function describeVisit(result) {
 }
 
 function matchesSearch(post, query) {
-  return [post.title, post.postTag, post.category?.name, post.realUrl].some((value) => value?.toLowerCase().includes(query));
+  return [post.title, post.postTag, ...categoriesOf(post).map((c) => c.name), post.realUrl].some((value) => value?.toLowerCase().includes(query));
 }
 
 function Stat({ label, value, note }) {
@@ -101,7 +101,7 @@ export default function Content() {
 
   const categories = useMemo(() => {
     const seen = new Map();
-    for (const post of posts || []) if (post.category) seen.set(post.category.id, post.category.name);
+    for (const post of posts || []) for (const c of categoriesOf(post)) seen.set(c.id, c.name);
     return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
   }, [posts]);
 
@@ -112,8 +112,8 @@ export default function Content() {
       (posts || []).filter((post) => {
         if (tab === "live" && !post.enabled) return false;
         if (tab === "disabled" && post.enabled) return false;
-        if (category === NO_CATEGORY && post.categoryId) return false;
-        if (category !== ANY_CATEGORY && category !== NO_CATEGORY && String(post.categoryId) !== category) return false;
+        if (category === NO_CATEGORY && categoriesOf(post).length) return false;
+        if (category !== ANY_CATEGORY && category !== NO_CATEGORY && !categoriesOf(post).some((c) => String(c.id) === category)) return false;
         return !query || matchesSearch(post, query);
       }),
     [posts, tab, category, query]
@@ -398,7 +398,7 @@ export default function Content() {
                       </Button>
                     </Tip>
                   </span>
-                  <span className="col-category post-category">{post.category?.name || <span className="muted">—</span>}</span>
+                  <span className="col-category post-category">{categoriesOf(post).map((c) => c.name).join(", ") || <span className="muted">—</span>}</span>
                   <span className="col-date muted">{formatDate(post.createdAt)}</span>
                   <span className="col-views mono">{formatCount(post.views)}</span>
                   <span>

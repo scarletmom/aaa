@@ -48,7 +48,7 @@ function postInput(body, { isEdit }) {
     runWorkflow: isOn(body.runWorkflow),
     accessLevel: posts.accessLevelOf(trim(body.accessLevel, 8).toLowerCase()),
     previewTag: trim(body.previewTag, 64),
-    categoryId: categories.parseId(body.categoryId),
+    categoryIds: posts.categoryIdsOf(body),
     durationSeconds: parseDuration(trim(body.duration, 12)),
   };
   const errors = {};
@@ -71,11 +71,14 @@ async function checkPreview(values, errors, postTag) {
   if (problem) errors.previewTag = problem;
 }
 
-// A category deleted while the form was open would otherwise fail the foreign key.
+// A category deleted while the form was open would otherwise fail the foreign key (posts take a list, shorts one).
 async function checkCategory(values, errors) {
-  if (values.categoryId && !(await categories.get(values.categoryId))) {
-    errors.categoryId = "That category no longer exists. Pick another one.";
-  }
+  const ids = values.categoryIds ?? (values.categoryId ? [values.categoryId] : []);
+  const missing = [];
+  for (const id of ids) if (!(await categories.get(id))) missing.push(id);
+  if (!missing.length) return;
+  if (values.categoryIds) errors.categoryIds = "A category you picked no longer exists. Remove it and pick another one.";
+  else errors.categoryId = "That category no longer exists. Pick another one.";
 }
 
 // Shared by the Content form and the Create Post workflow step, so both apply the same rules.

@@ -32,7 +32,34 @@ const ADDED_COLUMNS = {
   categories: [["is_pro", "TINYINT(1) NOT NULL DEFAULT 0"]],
 };
 
+// Every category a post is in; resources.category_id stays its main one, the first, which the sites show on the video.
+// post_tag takes the collation of resources.post_tag so the two compare in joins. The videos server creates it too.
+async function createCategoryLinks() {
+  const [[column]] = await getPool().query(
+    `SELECT CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources' AND COLUMN_NAME = 'post_tag'`
+  );
+  const name = (value, fallback) => (/^\w+$/.test(value || "") ? value : fallback);
+  await getPool().query(`
+    CREATE TABLE IF NOT EXISTS resource_categories (
+      post_tag     VARCHAR(64) CHARACTER SET ${name(column?.charset, "utf8mb4")} COLLATE ${name(column?.collation, "utf8mb4_unicode_ci")} NOT NULL,
+      category_id  INT NOT NULL,
+      position     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      PRIMARY KEY (post_tag, category_id),
+      KEY ix_resource_categories_category (category_id)
+    ) ENGINE=InnoDB`);
+  // Main categories set before this table existed, or by link-gate, which only knows category_id.
+  await getPool().query(
+    "INSERT IGNORE INTO resource_categories (post_tag, category_id, position) SELECT post_tag, category_id, 0 FROM resources WHERE category_id IS NOT NULL"
+  );
+}
+
 const ensureSchema = oncePerDatabase(async () => {
+  await addColumns();
+  await createCategoryLinks();
+});
+
+async function addColumns() {
   for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
     const [rows] = await getPool().query(
       "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
@@ -48,7 +75,7 @@ const ensureSchema = oncePerDatabase(async () => {
         });
     }
   }
-});
+}
 
 function slugify(value) {
   return String(value ?? "")
@@ -61,7 +88,56 @@ function slugify(value) {
     .replace(/-+$/g, "");
 }
 
-function toPost(row, { withUrl = false } = {}) {
+const LINKS = `SELECT rc.post_tag, rc.position, c.id, c.name, c.avatar, c.is_pro, ${thumbnailSizes.smallOf("c.avatar")} AS avatar_small
+  FROM resource_categories rc JOIN categories c ON c.id = rc.category_id`;
+
+const toCategory = (row) => ({ id: row.id, name: row.name, avatar: row.avatar, avatarSmall: row.avatar_small || "", isPro: Boolean(row.is_pro) });
+
+/** Each post's categories by tag, in the order they were picked. */
+async function categoriesByTag(postTag) {
+  const [rows] = await getPool().query(
+    `${LINKS} ${postTag ? "WHERE rc.post_tag = ?" : ""} ORDER BY rc.position ASC, c.name ASC`,
+    postTag ? [postTag] : []
+  );
+  const byTag = new Map();
+  for (const row of rows) {
+    if (!byTag.has(row.post_tag)) byTag.set(row.post_tag, []);
+    byTag.get(row.post_tag).push(toCategory(row));
+  }
+  return byTag;
+}
+
+/** Unique positive category ids, in order; `categoryIds` wins over a single `categoryId`. */
+function categoryIdsOf({ categoryIds, categoryId } = {}) {
+  const raw = Array.isArray(categoryIds) ? categoryIds : categoryId ? [categoryId] : [];
+  return [...new Set(raw.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+async function linkCategories(connection, postTag, ids) {
+  await connection.query("DELETE FROM resource_categories WHERE post_tag = ?", [postTag]);
+  if (ids.length) {
+    await connection.query("INSERT INTO resource_categories (post_tag, category_id, position) VALUES ?", [ids.map((id, i) => [postTag, id, i])]);
+  }
+}
+
+/**
+ * Posts whose main category is `categoryId` but no longer list it (all of them when `keepTags` is null) take their next
+ * category as the main one, or none.
+ */
+async function promoteNextCategory(connection, categoryId, keepTags = null) {
+  await connection.query(
+    `UPDATE resources r SET r.category_id = (
+       SELECT rc.category_id FROM resource_categories rc WHERE rc.post_tag = r.post_tag ORDER BY rc.position ASC, rc.category_id ASC LIMIT 1)
+     WHERE r.category_id = ? ${keepTags?.length ? "AND r.post_tag NOT IN (?)" : ""}`,
+    keepTags?.length ? [categoryId, keepTags] : [categoryId]
+  );
+}
+
+function toPost(row, { withUrl = false, links = [] } = {}) {
+  const main = row.category_id
+    ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar, avatarSmall: row.category_avatar_small || "", isPro: Boolean(row.category_pro) }
+    : null;
+  const categories = main ? [main, ...links.filter((category) => category.id !== main.id)] : links;
   return {
     postTag: row.post_tag,
     title: row.title,
@@ -75,10 +151,10 @@ function toPost(row, { withUrl = false } = {}) {
     enabled: Boolean(row.is_enabled),
     views: Number(row.views) || 0,
     durationSeconds: row.duration_seconds || null,
-    categoryId: row.category_id || null,
-    category: row.category_id
-      ? { id: row.category_id, name: row.category_name, avatar: row.category_avatar, avatarSmall: row.category_avatar_small || "", isPro: Boolean(row.category_pro) }
-      : null,
+    categoryId: main?.id ?? null,
+    category: main,
+    categoryIds: categories.map((category) => category.id),
+    categories,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -86,15 +162,18 @@ function toPost(row, { withUrl = false } = {}) {
 
 async function list() {
   await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
-  const [rows] = await getPool().query(`SELECT ${COLUMNS} FROM ${FROM} ${ORDER}`);
-  return rows.map((row) => toPost(row, { withUrl: true }));
+  const [[rows], links] = await Promise.all([getPool().query(`SELECT ${COLUMNS} FROM ${FROM} ${ORDER}`), categoriesByTag()]);
+  return rows.map((row) => toPost(row, { withUrl: true, links: links.get(row.post_tag) }));
 }
 
 async function get(postTag) {
   if (!isValidTag(postTag)) return null;
   await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
-  const [rows] = await getPool().query(`SELECT ${COLUMNS} FROM ${FROM} WHERE r.post_tag = ? LIMIT 1`, [postTag]);
-  return rows.length ? toPost(rows[0], { withUrl: true }) : null;
+  const [[rows], links] = await Promise.all([
+    getPool().query(`SELECT ${COLUMNS} FROM ${FROM} WHERE r.post_tag = ? LIMIT 1`, [postTag]),
+    categoriesByTag(postTag),
+  ]);
+  return rows.length ? toPost(rows[0], { withUrl: true, links: links.get(rows[0].post_tag) }) : null;
 }
 
 async function exists(postTag) {
@@ -115,28 +194,37 @@ async function uniqueTag(source) {
 }
 
 // New posts go above everything else, matching link-gate's admin.
-async function create({ postTag, title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", categoryId = null, durationSeconds = null }) {
+async function create({ postTag, title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", durationSeconds = null, ...rest }) {
   await ensureSchema();
-  const [[{ nextOrder }]] = await getPool().query("SELECT COALESCE(MIN(sort_order), 1) - 1 AS nextOrder FROM resources");
-  await getPool().query(
-    `INSERT INTO resources (post_tag, title, thumbnail, description, real_url, real_url_type, run_workflow, access_level, preview_tag, sort_order,
-       category_id, duration_seconds)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [postTag, title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null,
-      nextOrder, categoryId, durationSeconds]
-  );
+  const ids = categoryIdsOf(rest);
+  await transaction(async (connection) => {
+    const [[{ nextOrder }]] = await connection.query("SELECT COALESCE(MIN(sort_order), 1) - 1 AS nextOrder FROM resources");
+    await connection.query(
+      `INSERT INTO resources (post_tag, title, thumbnail, description, real_url, real_url_type, run_workflow, access_level, preview_tag, sort_order,
+         category_id, duration_seconds)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [postTag, title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null,
+        nextOrder, ids[0] ?? null, durationSeconds]
+    );
+    await linkCategories(connection, postTag, ids);
+  });
 }
 
-async function update(postTag, { title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", categoryId = null, durationSeconds = null }) {
+async function update(postTag, { title, thumbnail, description, realUrl, realUrlType, runWorkflow = false, accessLevel, previewTag = "", durationSeconds = null, ...rest }) {
   await ensureSchema();
-  const [result] = await getPool().query(
-    `UPDATE resources SET title = ?, thumbnail = ?, description = ?, real_url = ?, real_url_type = ?, run_workflow = ?, access_level = ?,
-       preview_tag = ?, category_id = ?, duration_seconds = ?
-     WHERE post_tag = ?`,
-    [title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null, categoryId,
-      durationSeconds, postTag]
-  );
-  return result.affectedRows > 0;
+  const ids = categoryIdsOf(rest);
+  return transaction(async (connection) => {
+    const [result] = await connection.query(
+      `UPDATE resources SET title = ?, thumbnail = ?, description = ?, real_url = ?, real_url_type = ?, run_workflow = ?, access_level = ?,
+         preview_tag = ?, category_id = ?, duration_seconds = ?
+       WHERE post_tag = ?`,
+      [title, thumbnail, description, realUrl, realUrlTypeOf(realUrlType), runWorkflow ? 1 : 0, accessLevelOf(accessLevel), previewTag || null, ids[0] ?? null,
+        durationSeconds, postTag]
+    );
+    if (!result.affectedRows) return false;
+    await linkCategories(connection, postTag, ids);
+    return true;
+  });
 }
 
 /** Why `previewTag` can't be the free version of `postTag`, or "". */
@@ -166,7 +254,8 @@ async function insertMany(items) {
   const now = new Date();
   let added = 0;
   for (let i = 0; i < items.length; i += 500) {
-    const values = items.slice(i, i + 500).map((p, j) => [
+    const chunk = items.slice(i, i + 500);
+    const values = chunk.map((p, j) => [
       p.postTag,
       p.title,
       p.thumbnail,
@@ -175,7 +264,7 @@ async function insertMany(items) {
       realUrlTypeOf(p.realUrlType),
       p.runWorkflow ? 1 : 0,
       firstOrder + i + j,
-      p.categoryId || null,
+      categoryIdsOf(p)[0] ?? null,
       p.durationSeconds ?? null,
       p.views || 0,
       p.enabled === false ? 0 : 1,
@@ -187,6 +276,9 @@ async function insertMany(items) {
       [values]
     );
     added += result.affectedRows;
+    // A post whose tag was taken meanwhile was left out above; the IGNORE keeps the other post's own categories.
+    const links = chunk.flatMap((p) => categoryIdsOf(p).map((id, position) => [p.postTag, id, position]));
+    if (links.length) await getPool().query("INSERT IGNORE INTO resource_categories (post_tag, category_id, position) VALUES ?", [links]);
   }
   return added;
 }
@@ -226,14 +318,18 @@ async function move(postTag, direction) {
 }
 
 async function remove(postTag) {
+  await ensureSchema();
   const [result] = await getPool().query("DELETE FROM resources WHERE post_tag = ?", [postTag]);
+  await getPool().query("DELETE FROM resource_categories WHERE post_tag = ?", [postTag]);
   return result.affectedRows > 0;
 }
 
 async function removeMany(postTags) {
   const tags = postTags.filter((tag) => typeof tag === "string" && tag);
   if (!tags.length) return 0;
+  await ensureSchema();
   const [result] = await getPool().query("DELETE FROM resources WHERE post_tag IN (?)", [tags]);
+  await getPool().query("DELETE FROM resource_categories WHERE post_tag IN (?)", [tags]);
   return result.affectedRows;
 }
 
@@ -259,4 +355,6 @@ module.exports = {
   accessLevelOf,
   previewProblem,
   ensureSchema,
+  categoryIdsOf,
+  promoteNextCategory,
 };

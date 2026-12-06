@@ -267,7 +267,7 @@ export function matchGroups(result) {
 }
 
 // Create Post fails with "field: message; field: message", the same rules as the Content form.
-const FIELD_ALIASES = { categoryId: "category" };
+const FIELD_ALIASES = { categoryId: "category", categoryIds: "category" };
 export function fieldErrors(message) {
   const errors = {};
   for (const part of String(message || "").split(/;\s+/)) {

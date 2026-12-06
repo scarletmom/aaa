@@ -35,6 +35,7 @@ function parseSwitch(raw, blank) {
   return null;
 }
 
+/** For a short, which has one category: its id, null when blank, or false when no category matches. */
 async function categoryLookup() {
   const all = await categories.list();
   const byId = new Map(all.map((c) => [String(c.id), c.id]));
@@ -42,12 +43,17 @@ async function categoryLookup() {
   return (raw) => (raw ? (byId.get(raw) ?? byName.get(raw.toLowerCase()) ?? false) : null);
 }
 
-function postOf(cells, cell, categoryIdOf) {
+async function categoriesLookup() {
+  const all = await categories.list();
+  return (raw) => categories.idsFromText(raw, all);
+}
+
+function postOf(cells, cell, categoryIdsOf) {
   const title = cell(cells, "title", MAX.title);
   const description = cell(cells, "description", MAX.description);
   const realUrl = cell(cells, "realUrl", MAX.realUrl + 1);
   const thumbnail = cell(cells, "thumbnail", MAX.thumbnail + 1);
-  const categoryText = cell(cells, "category", 100);
+  const categoryText = cell(cells, "category", 1000);
   const durationText = cell(cells, "duration", 12);
   const viewsText = cell(cells, "views", 32);
   const createdText = cell(cells, "createdAt", 40);
@@ -56,7 +62,7 @@ function postOf(cells, cell, categoryIdOf) {
   const workflowText = cell(cells, "runWorkflow", 16);
   const enabledText = cell(cells, "enabled", 16);
 
-  const categoryId = categoryIdOf(categoryText);
+  const { ids: categoryIds, unknown: unknownCategory } = categoryIdsOf(categoryText);
   const durationSeconds = parseDuration(durationText);
   const views = parseViews(viewsText);
   const createdAt = parseCreatedAt(createdText);
@@ -71,7 +77,7 @@ function postOf(cells, cell, categoryIdOf) {
   if (thumbnail && !HTTP_URL.test(thumbnail)) return { error: "thumbnail must start with http:// or https://" };
   if (thumbnail.length > MAX.thumbnail) return { error: `thumbnail is longer than ${MAX.thumbnail} characters` };
   if (postTag && !posts.isValidTag(postTag)) return { error: `post_tag “${postTag}” must be 1-64 letters, digits, dots, underscores or hyphens` };
-  if (categoryId === false) return { error: `no category is named “${categoryText}”` };
+  if (unknownCategory) return { error: `no category is named “${unknownCategory}”` };
   if (Number.isNaN(durationSeconds)) return { error: `duration “${durationText}” isn't seconds, m:ss or h:mm:ss` };
   if (views === null) return { error: `views “${viewsText}” isn't a whole number` };
   if (createdAt === false) return { error: `created_at “${createdText}” isn't a date like 2026-11-28 14:30:00 or a Unix timestamp` };
@@ -80,7 +86,7 @@ function postOf(cells, cell, categoryIdOf) {
   if (enabled === null) return { error: `enabled “${enabledText}” isn't yes or no` };
 
   return {
-    post: { postTag, title, description, realUrl, thumbnail, categoryId, durationSeconds, views, createdAt, realUrlType: typeText || "player", runWorkflow, enabled },
+    post: { postTag, title, description, realUrl, thumbnail, categoryIds, durationSeconds, views, createdAt, realUrlType: typeText || "player", runWorkflow, enabled },
   };
 }
 
@@ -121,12 +127,12 @@ function claimTag(post, inFile, taken) {
 async function importCsv(csv) {
   const { rows, cell } = readCsv(csv, { fields: FIELDS, headerNames: HEADER_NAMES, required: ["title", "description", "realUrl"], noun: "post" });
 
-  const [taken, categoryIdOf] = await Promise.all([posts.takenTagsAndUrls(), categoryLookup()]);
+  const [taken, categoryIdsOf] = await Promise.all([posts.takenTagsAndUrls(), categoriesLookup()]);
   const inFile = { tags: new Set(), urls: new Set() };
   const added = [];
   const skipped = [];
   for (const { cells, row } of rows) {
-    const { post, error } = postOf(cells, cell, categoryIdOf);
+    const { post, error } = postOf(cells, cell, categoryIdsOf);
     let reason = error;
     if (!reason && inFile.urls.has(post.realUrl)) reason = "real_url appears earlier in the file";
     if (!reason && taken.urls.has(post.realUrl)) reason = "real_url is already used by another post";

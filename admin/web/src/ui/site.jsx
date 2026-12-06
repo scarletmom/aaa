@@ -32,8 +32,11 @@ export function AccessPill({ pro = false, children }) {
   );
 }
 
-/** Whether only Member Pro can play a post: set on the post, or by a Pro category unless the post is set Free. */
-export const postIsPro = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && Boolean(post.category?.isPro));
+/** Every category a post is in, its main one first. */
+export const categoriesOf = (post) => post.categories ?? (post.category ? [post.category] : []);
+
+/** Whether only Member Pro can play a post: set on the post, or by any Pro category unless the post is set Free. */
+export const postIsPro = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && categoriesOf(post).some((c) => c.isPro));
 
 export function Thumb({ src, duration, show = true, size = "md" }) {
   const [failed, setFailed] = useState(false);

@@ -870,14 +870,13 @@ function encodeImage(buffer, { width, height, format, quality }) {
   return encoded.toBuffer({ resolveWithObject: true });
 }
 
-async function categoryIdFor(value) {
+async function categoryIdsFor(value) {
   const text = String(value ?? "").trim();
-  if (!text) return null;
-  if (/^\d+$/.test(text)) return text;
+  if (!text) return [];
   const categories = require("./site/categories");
-  const match = (await categories.list()).find((category) => category.name.toLowerCase() === text.toLowerCase());
-  if (!match) throw new Error(`No category is named "${text}"`);
-  return String(match.id);
+  const { ids, unknown } = categories.idsFromText(text, await categories.list());
+  if (unknown) throw new Error(`No category is named "${unknown}"`);
+  return ids;
 }
 
 const post = {
@@ -894,7 +893,7 @@ const post = {
     { name: "realUrlType", label: "Real URL type", type: "string", default: "{{ $json.realUrlType }}", placeholder: "player or iframe; blank is player" },
     { name: "runWorkflow", label: "Run the Delivery workflow on an Iframe URL", type: "boolean", default: false },
     { name: "thumbnail", label: "Thumbnail URL", type: "string", default: "{{ $json.thumbnail }}" },
-    { name: "category", label: "Category (name or id)", type: "string", default: "" },
+    { name: "category", label: "Categories (names or ids, separated by | or ,)", type: "string", default: "" },
     { name: "duration", label: "Video length", type: "string", default: "", placeholder: "Blank reads it from the .m3u8" },
     { name: "postTag", label: "Post tag", type: "string", default: "", placeholder: "Built from the title" },
   ],
@@ -912,7 +911,7 @@ const post = {
         realUrlType: text(params.realUrlType),
         runWorkflow: params.runWorkflow,
         thumbnail: text(params.thumbnail),
-        categoryId: await categoryIdFor(params.category),
+        categoryIds: await categoryIdsFor(params.category),
         duration: text(params.duration),
         postTag: text(params.postTag),
       });

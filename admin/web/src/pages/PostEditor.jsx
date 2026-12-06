@@ -6,7 +6,7 @@ import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
 import { Button, Segmented, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea, SaveBar } from "../ui/form.jsx";
-import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
+import { CategorySelect } from "../ui/categories.jsx";
 import { RealUrlField } from "../ui/RealUrlField.jsx";
 import ImageUploadDialog from "../ui/ImageUploadDialog.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
@@ -23,7 +23,7 @@ const EMPTY = {
   runWorkflow: false,
   accessLevel: "default",
   previewTag: "",
-  categoryId: NO_CATEGORY,
+  categoryIds: [],
 };
 
 const ACCESS_OPTIONS = [
@@ -43,7 +43,7 @@ function toForm(post) {
     runWorkflow: Boolean(post.runWorkflow),
     accessLevel: post.accessLevel || "default",
     previewTag: post.previewTag || "",
-    categoryId: post.categoryId ? String(post.categoryId) : NO_CATEGORY,
+    categoryIds: (post.categoryIds ?? (post.categoryId ? [post.categoryId] : [])).map(String),
   };
 }
 
@@ -217,10 +217,9 @@ export default function PostEditor() {
   const save = async () => {
     setSaving(true);
     try {
-      const body = { ...form, categoryId: form.categoryId === NO_CATEGORY ? null : form.categoryId };
       const result = isNew
-        ? await api("/api/posts", { method: "POST", body })
-        : await api(`/api/posts/${encodeURIComponent(tag)}`, { method: "PUT", body });
+        ? await api("/api/posts", { method: "POST", body: form })
+        : await api(`/api/posts/${encodeURIComponent(tag)}`, { method: "PUT", body: form });
       setPost(result);
       setForm(toForm(result));
       setSaved(toForm(result));
@@ -283,11 +282,16 @@ export default function PostEditor() {
   if (!form) return <div className="home editor-skeleton" />;
 
   const tagForLink = isNew ? form.postTag : tag;
-  const category = categories.find((c) => String(c.id) === form.categoryId);
-  const isPro = form.accessLevel === "pro" || (form.accessLevel === "default" && Boolean(category?.isPro));
+  const picked = form.categoryIds.map((id) => categories.find((c) => String(c.id) === id)).filter(Boolean);
+  const proCategory = picked.find((c) => c.isPro);
+  const isPro = form.accessLevel === "pro" || (form.accessLevel === "default" && Boolean(proCategory));
   const accessHint = {
-    default: category ? `Follows ${category.name}: ${category.isPro ? "Member Pro only" : "free"}.` : "No category, so free.",
-    free: category?.isPro ? `Free, though ${category.name} is a Pro category.` : "Anyone with videos access can play it.",
+    default: proCategory
+      ? `Follows ${proCategory.name}: Member Pro only.`
+      : picked.length
+        ? `Follows ${picked.length > 1 ? "its categories" : picked[0].name}: free.`
+        : "No category, so free.",
+    free: proCategory ? `Free, though ${proCategory.name} is a Pro category.` : "Anyone with videos access can play it.",
     pro: "Shown to everyone, but only Member Pro can play it.",
   }[form.accessLevel];
   const freeCandidates = allPosts.filter((p) => p.postTag !== tag && p.postTag !== form.postTag && !p.previewTag);
@@ -349,11 +353,15 @@ export default function PostEditor() {
           </Field>
 
           <Field
-            label="Category"
-            error={errors.categoryId}
-            hint={categories.length ? "Optional. The model, author or type this belongs to." : "No categories yet. Pick New category… to add one."}
+            label="Categories"
+            error={errors.categoryIds}
+            hint={
+              categories.length
+                ? "Optional. The models, authors or types this belongs to. It shows in each of them; the first is the one shown on the video."
+                : "No categories yet. Pick New category… to add one."
+            }
           >
-            <CategorySelect value={form.categoryId} onChange={(value) => set({ categoryId: value })} categories={categories} onCategoriesChange={setCategories} />
+            <CategorySelect multiple value={form.categoryIds} onChange={(categoryIds) => set({ categoryIds })} categories={categories} onCategoriesChange={setCategories} />
           </Field>
 
           <Field label="Who can watch" hint={accessHint}>

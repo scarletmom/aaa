@@ -767,6 +767,15 @@
   flex: none;
 }
 
+.category-trigger .category-option {
+  min-width: 0;
+}
+
+.category-trigger .cat-avatar + .cat-avatar {
+  margin-left: -14px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
 .category-pop {
   width: var(--radix-popover-trigger-width);
   padding: 8px;
