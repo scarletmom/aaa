@@ -652,6 +652,15 @@
     return picked ? [picked, ...first.slice(0, CHANNEL_LIMIT - 1)] : first;
   }
 
+  /** The shorts matching the search words (title or category, as the server matches videos) and the chosen category. */
+  function matchingShorts(shorts, words, categoryName) {
+    const needle = words.toLowerCase();
+    return shorts.filter((short) => {
+      const name = short.category?.name || '';
+      return (!categoryName || name === categoryName) && (!needle || `${short.title} ${name}`.toLowerCase().includes(needle));
+    });
+  }
+
   function shelf(shorts, lockedCount = 0) {
     return `
       <section class="shelf" aria-label="Shorts">
@@ -708,7 +717,7 @@
         ${data.channels.length > CHANNEL_LIMIT ? `<a class="show-more" href="${CATEGORIES_HREF}">Show more${icons.chevron(16)}</a>` : ''}
       </aside>` : '';
 
-    const empty = data.total === 0
+    const empty = data.total === 0 && !shorts.length
       ? `<p class="empty">${filtered ? 'No videos match your search.' : 'New videos are on the way. Check back soon.'}</p>`
       : '';
 
@@ -744,11 +753,20 @@
     let request = 0;
     let shortsLoad = null;
 
+    // Filtered results show the matching shorts once, on the first page.
+    function shownShorts() {
+      if (!state.q && !state.category) return state.shorts;
+      if (state.data.page !== 1) return [];
+      const categoryName = state.category ? state.data.channels.find((c) => c.slug === state.category)?.name || '' : '';
+      if (state.category && !categoryName) return [];
+      return matchingShorts(state.shorts, state.q, categoryName);
+    }
+
     function render() {
       if (!state.data) return;
       root.innerHTML = catalogHtml({
         data: state.data,
-        shorts: state.q || state.category ? [] : state.shorts,
+        shorts: shownShorts(),
         lockedShorts: state.lockedShorts,
         category: state.category,
         sidebar,

@@ -26,6 +26,7 @@ import {
   openTerabox,
   recordTeraboxView,
   removeFromHistory,
+  shortsMatching,
   type TeraboxListing,
   type TeraboxPage,
   type TeraboxSort,
@@ -265,15 +266,22 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
   // The server already leaves watched videos out of the home feed; this covers a page fetched before they were watched.
   const unwatched = (page: VideoPage) => ({ ...page, videos: page.videos.filter((video) => !openedThisVisit.has(video.id)) });
 
+  const filtered = Boolean(searchWords || channel);
+  // Filtered results show the matching shorts once, on the first page.
+  const catalogShorts = (page: VideoPage) => {
+    if (!filtered) return shorts;
+    return page.page === 1 ? shortsMatching(shorts, searchWords, channel) : NO_VIDEOS;
+  };
+
   const catalogPage = (sidebar: boolean) => shownPage && (
     <Catalog
-      page={searchWords || channel ? shownPage : unwatched(shownPage)}
-      shorts={searchWords || channel ? NO_VIDEOS : shorts}
+      page={filtered ? shownPage : unwatched(shownPage)}
+      shorts={catalogShorts(shownPage)}
       channel={channel}
       onChannel={chooseChannel}
       sidebar={sidebar}
       onPage={setPage}
-      filtered={Boolean(searchWords || channel)}
+      filtered={filtered}
       busy={paged.status === 'loading'}
     />
   );

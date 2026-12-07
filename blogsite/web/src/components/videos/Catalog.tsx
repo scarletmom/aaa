@@ -157,7 +157,7 @@ export default function Catalog({ page, shorts = [], channel, onChannel, onPage,
           </div>
         </div>
       )}
-      {page.total === 0 && (
+      {page.total === 0 && !shorts.length && (
         <p className="py-[72px] text-center text-muted">{filtered ? 'No videos match your search.' : 'New videos are on the way. Check back soon.'}</p>
       )}
       <div aria-busy={busy} className={cn('pt-1 pb-4 transition-opacity', sidebar && 'lg:pt-4', busy && 'opacity-60')}>

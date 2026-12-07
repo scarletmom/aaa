@@ -263,6 +263,12 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
   };
 }
 
+/** The shorts matching search words (title or channel, as the server matches videos) and a channel. */
+export function shortsMatching(shorts: CatalogVideo[], words: string, channel: string): CatalogVideo[] {
+  const needle = words.toLowerCase();
+  return shorts.filter((short) => (!channel || short.channel === channel) && (!needle || `${short.title} ${short.channel}`.toLowerCase().includes(needle)));
+}
+
 /** A Member Pro short this viewer can't play: the API sent it without its video. */
 export const isLockedShort = (video: CatalogVideo) => video.short && video.pro && !video.sources.length;
 
