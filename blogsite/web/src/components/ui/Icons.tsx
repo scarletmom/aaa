@@ -139,6 +139,18 @@ export const MutedIcon = (props: IconProps) => (
   </Svg>
 );
 
+export const FullscreenIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </Svg>
+);
+
+export const ExitFullscreenIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M9 4v3a2 2 0 0 1-2 2H4M20 9h-3a2 2 0 0 1-2-2V4M15 20v-3a2 2 0 0 1 2-2h3M4 15h3a2 2 0 0 1 2 2v3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </Svg>
+);
+
 export const ThumbUpIcon = (props: IconProps) => (
   <Svg {...props}>
     <path d="M7 10v10H4.5A1.5 1.5 0 0 1 3 18.5v-7A1.5 1.5 0 0 1 4.5 10zM7 10l3.6-6.3A2.4 2.4 0 0 1 15 5v4h3.9a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.7 20H7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />

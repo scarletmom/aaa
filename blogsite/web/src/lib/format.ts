@@ -44,6 +44,8 @@ const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximum
 const fullNumber = new Intl.NumberFormat('en-GB');
 
 /** "1.2M views" on cards, "1,234,567 views" with `full`; live streams count people "watching". */
+export const formatCount = (count: number) => compactNumber.format(count);
+
 export function formatViews(count: number, { live = false, full = false } = {}): string {
   const number = full ? fullNumber.format(count) : compactNumber.format(count);
   return `${number} ${live ? 'watching' : count === 1 ? 'view' : 'views'}`;

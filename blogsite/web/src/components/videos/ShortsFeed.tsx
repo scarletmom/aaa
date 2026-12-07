@@ -1,14 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { shortUrl } from '@/lib/format';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { formatCount, formatViews, shortUrl } from '@/lib/format';
 import { getSession } from '@/lib/session';
 import { isLockedShort, recordShortView, type CatalogVideo } from '@/lib/videos';
 import { cn } from '@/lib/cn';
-import { ChevronIcon, CrownIcon, LockIcon, MutedIcon, PlaySolidIcon, VolumeIcon } from '../ui/Icons';
+import {
+  ChevronIcon,
+  CrownIcon,
+  ExitFullscreenIcon,
+  EyeIcon,
+  FullscreenIcon,
+  LockIcon,
+  MutedIcon,
+  PlaySolidIcon,
+  VolumeIcon,
+} from '../ui/Icons';
 import { proButton, useUpgrade } from './ProOffer';
 import { useStreamSource } from './useStreamSource';
-import { ChannelAvatar, videoStats } from './VideoCard';
+import { ChannelAvatar } from './VideoCard';
 
 // Neighbours keep a loaded <video>, so the next swipe starts without a wait.
 const PRELOAD_DISTANCE = 1;
@@ -40,8 +50,23 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
   const [count, setCount] = useState(cycle.length * 2);
   const [current, setCurrent] = useState(0);
   const [muted, setMuted] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef(current);
+  // iPhones can't put a page element full screen, so the button only shows where it works.
+  const [canFullscreen] = useState(() => document.fullscreenEnabled);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else sectionRef.current?.requestFullscreen().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === sectionRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
   const viewed = useRef(new Set<string>());
 
   const shortAt = (index: number) => cycle[index % cycle.length];
@@ -116,6 +141,7 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'm') setMuted((value) => !value);
+      if (event.key === 'f' && document.fullscreenEnabled) toggleFullscreen();
       const step = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
@@ -128,13 +154,16 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
       feed.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
     };
-  }, [goTo]);
+  }, [goTo, toggleFullscreen]);
 
   return (
-    <section aria-label="Shorts" className="relative -mx-4 sm:mx-0">
+    <section ref={sectionRef} aria-label="Shorts" className={cn('relative -mx-4 sm:mx-0', fullscreen && 'bg-black')}>
       <div
         ref={feedRef}
-        className="no-scrollbar h-[calc(100svh-3.5rem-1px)] snap-y max-md:h-[calc(100svh-3.5rem-1px-var(--tab-bar-h))] snap-mandatory overflow-y-auto overscroll-contain"
+        className={cn(
+          'no-scrollbar snap-y snap-mandatory overflow-y-auto overscroll-contain',
+          fullscreen ? 'h-svh' : 'h-[calc(100svh-3.5rem-1px)] max-md:h-[calc(100svh-3.5rem-1px-var(--tab-bar-h))]',
+        )}
       >
         {Array.from({ length: count }, (_, index) => (
           <ShortSlide
@@ -145,6 +174,8 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
             playing={index === current}
             muted={muted}
             onMutedChange={setMuted}
+            fullscreen={fullscreen}
+            onFullscreen={canFullscreen ? toggleFullscreen : undefined}
           />
         ))}
       </div>
@@ -197,10 +228,12 @@ interface ShortSlideProps {
   playing: boolean;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
+  fullscreen: boolean;
+  /** Missing where the browser can't go full screen. */
+  onFullscreen?: () => void;
 }
 
-function ShortSlide({ index, video, near, playing, muted, onMutedChange }: ShortSlideProps) {
-  const meta = videoStats(video).join(' · ');
+function ShortSlide({ index, video, near, playing, muted, onMutedChange, fullscreen, onFullscreen }: ShortSlideProps) {
   const locked = isLockedShort(video);
   return (
     <article data-index={index} aria-label={video.title} className="flex h-full snap-start snap-always justify-center sm:py-4">
@@ -212,7 +245,7 @@ function ShortSlide({ index, video, near, playing, muted, onMutedChange }: Short
         )}
         {locked && <LockedShortOffer />}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 pt-16 pb-6">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent pt-16 pr-18 pb-6 pl-4">
           {video.channel && (
             <p className="flex items-center gap-2.5 text-[14.5px] font-semibold">
               <ChannelAvatar name={video.channel} className="size-8 bg-white/90! text-[11px] text-black!" />
@@ -220,10 +253,43 @@ function ShortSlide({ index, video, near, playing, muted, onMutedChange }: Short
             </p>
           )}
           <h2 className="mt-2.5 line-clamp-2 text-[15px] leading-[1.35] font-semibold">{video.title}</h2>
-          {meta && <p className="mt-1 text-[12.5px] text-white/75">{meta}</p>}
+        </div>
+
+        <div className="absolute right-2 bottom-6 flex flex-col items-center gap-4 drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]">
+          {video.views !== null && (
+            <p className="flex flex-col items-center gap-1 text-[13px] font-semibold tabular-nums">
+              <EyeIcon size={30} />
+              <span aria-hidden="true">{formatCount(video.views)}</span>
+              <span className="sr-only">{formatViews(video.views)}</span>
+            </p>
+          )}
+          {!locked && (
+            <RailButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} onClick={() => onMutedChange(!muted)}>
+              {muted ? <MutedIcon size={30} /> : <VolumeIcon size={30} />}
+            </RailButton>
+          )}
+          {onFullscreen && (
+            <RailButton label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={onFullscreen}>
+              {fullscreen ? <ExitFullscreenIcon size={28} /> : <FullscreenIcon size={28} />}
+            </RailButton>
+          )}
         </div>
       </div>
     </article>
+  );
+}
+
+function RailButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className="grid size-12 place-items-center rounded-full transition-colors hover:bg-white/15"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -295,16 +361,6 @@ function ShortVideo({ video, playing, muted, onMutedChange }: ShortVideoProps) {
           <PlaySolidIcon size={28} className="ml-1" />
         </span>
       )}
-
-      <button
-        type="button"
-        onClick={() => onMutedChange(!muted)}
-        aria-label={muted ? 'Unmute' : 'Mute'}
-        aria-pressed={muted}
-        className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/45 hover:bg-black/70"
-      >
-        {muted ? <MutedIcon size={20} /> : <VolumeIcon size={20} />}
-      </button>
 
       <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25">
         <span className="block h-full bg-accent" style={{ width: `${progress * 100}%` }} />
