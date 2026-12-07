@@ -7,6 +7,7 @@ const store = require("./lib/store");
 const {
   runWorkflow,
   runSingleStep,
+  needsPreviousItems,
   StepUnavailable,
   inputNode,
   inputSettings,
@@ -582,9 +583,8 @@ app.post("/api/execute-step", async (req, res, next) => {
     return res
       .status(400)
       .json({ error: "That run belongs to another workflow" });
-  const isTrigger =
-    workflow.nodes.find((node) => node.id === nodeId)?.type === "input";
-  if (executionId && !base && !isTrigger) {
+  const node = workflow.nodes.find((candidate) => candidate.id === nodeId);
+  if (executionId && !base && node?.type !== "input" && needsPreviousItems(node)) {
     return res.status(409).json({
       error:
         "The last run is no longer on the server. Run the whole workflow again.",

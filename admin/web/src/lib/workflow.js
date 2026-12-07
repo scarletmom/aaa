@@ -115,10 +115,29 @@ export function parentOf(edges, id) {
   return edges.find((edge) => edge.target === id)?.source ?? null;
 }
 
-// Whether a step can run on its own: it needs its parent's output from the last run.
-export function stepReadiness({ exec, nodes, edges, nodeId }) {
+const ITEM_SHAPERS = new Set(["filter", "switch", "split", "aggregate"]);
+const PREVIOUS_DATA = /\$(json|items|node)\b/;
+const COMMENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
+
+// Mirrors needsPreviousItems in lib/engine.js, which makes the same call on the server.
+export function needsPreviousItems(types, node) {
+  const type = types?.[node?.data.type];
+  if (!type || node.data.type === "input") return false;
+  if (ITEM_SHAPERS.has(node.data.type)) return true;
+  return type.params.some((def) => {
+    const value = node.data.params?.[def.name] ?? def.default;
+    if (def.type === "boolean") return (def.name === "keepInput" || def.name === "passItem") && value === true;
+    const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+    return PREVIOUS_DATA.test(def.type === "code" ? text.replace(COMMENTS, "") : text);
+  });
+}
+
+// Whether a step can run on its own: it needs its parent's output from the last run,
+// unless it reads nothing from earlier steps.
+export function stepReadiness({ types, exec, nodes, edges, nodeId }) {
   const node = nodes.find((n) => n.id === nodeId);
   if (node?.data.type === "input") return { ready: true };
+  if (types && node && !needsPreviousItems(types, node)) return { ready: true, standalone: true };
   const edge = edges.find((e) => e.target === nodeId);
   if (!edge) return { ready: false, reason: "Connect a step into this one first" };
   if (!exec) return { ready: false, reason: "Run the workflow once so this step has input" };

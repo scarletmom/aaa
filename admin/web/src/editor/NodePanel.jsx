@@ -312,7 +312,7 @@ export function NodePanel({ nodeId, onClose, meta, setMeta }) {
   // "Stop when" and other deferred fields preview against this step's own last response.
   const ownResponse = exec?.nodes?.[node?.id]?.output?.[0]?.[0];
   const deferredScope = useMemo(() => (scope && ownResponse ? { ...scope, $response: ownResponse, $attempt: ownResponse.attempts ?? 1 } : null), [scope, ownResponse]);
-  const readiness = useMemo(() => (node ? stepReadiness({ exec, nodes, edges, nodeId: node.id }) : { ready: false }), [exec, nodes, edges, node]);
+  const readiness = useMemo(() => (node ? stepReadiness({ types, exec, nodes, edges, nodeId: node.id }) : { ready: false }), [types, exec, nodes, edges, node]);
 
   return (
     <Dialog.Root open={Boolean(node)} onOpenChange={(open) => !open && onClose()}>
@@ -334,7 +334,7 @@ export function NodePanel({ nodeId, onClose, meta, setMeta }) {
               </Dialog.Title>
               {type.label !== node.data.name && <span className="panel-type">{type.label}</span>}
               <div className="spacer" />
-              <Tip label={readiness.ready ? (node.data.type === "input" ? "Run this step with the test input" : "Run only this step, on what the step before it sent last time") : readiness.reason}>
+              <Tip label={readiness.ready ? (node.data.type === "input" ? "Run this step with the test input" : readiness.standalone ? "Run only this step. It doesn't use earlier steps' data" : "Run only this step, on what the step before it sent last time") : readiness.reason}>
                 <span>
                   <Button variant="primary" icon={Play} loading={running} disabled={!readiness.ready} onClick={() => runStep(node.id)}>
                     Run step

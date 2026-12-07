@@ -126,6 +126,24 @@ function plan(workflow) {
 
 const flatten = (ports) => (ports || []).flat();
 
+// Steps whose whole job is reshaping the items they receive, so running one with nothing is meaningless.
+const ITEM_SHAPERS = new Set(["filter", "switch", "split", "aggregate"]);
+const PREVIOUS_DATA = /\$(json|items|node)\b/;
+const COMMENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
+
+// Keep in step with stepReadiness in web/src/lib/workflow.js, which decides when the editor offers "Run step".
+function needsPreviousItems(node) {
+  const type = NODE_TYPES[node?.type];
+  if (!type || node.type === "input") return false;
+  if (ITEM_SHAPERS.has(node.type)) return true;
+  return type.params.some((def) => {
+    const value = node.params?.[def.name] ?? def.default;
+    if (def.type === "boolean") return (def.name === "keepInput" || def.name === "passItem") && value === true;
+    const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+    return PREVIOUS_DATA.test(def.type === "code" ? text.replace(COMMENTS, "") : text);
+  });
+}
+
 // $node["Name"].json pairs with the current item index when that step produced one, else its first item.
 function scopeBuilder({ items, triggerOutput, byName, execution }) {
   return (item, index) => ({
@@ -270,20 +288,24 @@ class StepUnavailable extends Error {}
 
 // Re-runs one step on the items its parent produced in `base` (an earlier run of this workflow),
 // and returns a copy of that run with only this step's record replaced. The Input step runs on `input`.
+// A step that reads nothing from earlier steps runs on one empty item when there's nothing to give it.
 async function runSingleStep(workflow, nodeId, base, input) {
   const started = Date.now();
   const { order, parent, trigger } = plan(workflow);
   const position = order.findIndex((node) => node.id === nodeId);
-  if (position === -1) throw new StepUnavailable("This step isn't connected to the Input step, so nothing can reach it.");
-  const node = order[position];
+  const node = order[position] ?? workflow.nodes.find((candidate) => candidate.id === nodeId);
+  if (!node) throw new StepUnavailable("This step is no longer in the workflow.");
   const type = NODE_TYPES[node.type];
   if (!type) throw new StepUnavailable(`Unknown node type "${node.type}"`);
 
   const isTrigger = node.type === "input";
-  if (!isTrigger && !base) throw new StepUnavailable("Run the workflow first, so this step has input to work on.");
+  const standalone = !isTrigger && !needsPreviousItems(node);
+  if (position === -1 && !standalone) throw new StepUnavailable("This step isn't connected to the Input step, so nothing can reach it.");
+  if (!isTrigger && !base && !standalone) throw new StepUnavailable("Run the workflow first, so this step has input to work on.");
 
   const link = parent.get(node.id);
-  const items = isTrigger ? [input] : base.nodes[link.from]?.output?.[link.output] || [];
+  let items = isTrigger ? [input] : (link && base?.nodes[link.from]?.output?.[link.output]) || [];
+  if (!items.length && standalone) items = [{}];
   if (!items.length) throw new StepUnavailable("No items reached this step in the last run. Run the steps before it first.");
 
   const execution = {
@@ -294,7 +316,7 @@ async function runSingleStep(workflow, nodeId, base, input) {
     mode: "step",
     step: node.id,
     startedAt: new Date(started).toISOString(),
-    input: isTrigger ? input : base.input,
+    input: isTrigger || !base ? input : base.input,
     nodes: { ...(base?.nodes || {}) },
     order: base?.order?.includes(node.id) ? [...base.order] : [...(base?.order || []), node.id],
     response: base?.response ?? null,
@@ -302,11 +324,11 @@ async function runSingleStep(workflow, nodeId, base, input) {
   };
 
   const byName = new Map();
-  for (const earlier of order.slice(0, position)) {
+  for (const earlier of position === -1 ? [] : order.slice(0, position)) {
     const output = execution.nodes[earlier.id]?.output;
     if (output?.length) byName.set(earlier.name, flatten(output));
   }
-  const triggerOutput = isTrigger ? input : execution.nodes[trigger.id]?.output?.[0]?.[0] ?? {};
+  const triggerOutput = isTrigger ? input : execution.nodes[trigger.id]?.output?.[0]?.[0] ?? input;
 
   const record = { status: "running", input: items, output: [], error: null, logs: [], durationMs: 0 };
   execution.nodes[node.id] = record;
@@ -325,7 +347,7 @@ async function runSingleStep(workflow, nodeId, base, input) {
   }
 
   const failedId = execution.order.find((id) => execution.nodes[id]?.status === "error");
-  const failed = order.find((candidate) => candidate.id === failedId);
+  const failed = workflow.nodes.find((candidate) => candidate.id === failedId);
   execution.status = failed ? "error" : "success";
   execution.error = failed ? { message: execution.nodes[failed.id].error, nodeId: failed.id, nodeName: failed.name } : null;
   execution.durationMs = record.durationMs;
@@ -350,6 +372,7 @@ function inputSettings(workflow) {
 module.exports = {
   runWorkflow,
   runSingleStep,
+  needsPreviousItems,
   StepUnavailable,
   inputNode,
   inputSettings,

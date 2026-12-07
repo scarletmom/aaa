@@ -37,7 +37,7 @@ function StepNode({ id, data, selected }) {
   const firstFree = ports ? Math.max(0, ports.findIndex((_, i) => !usedPorts.has(i))) : 0;
   const outCount = record?.output?.flat().length ?? 0;
   const stale = status === "success" && isStale(exec, edges, id);
-  const readiness = stepReadiness({ exec, nodes, edges, nodeId: id });
+  const readiness = stepReadiness({ types, exec, nodes, edges, nodeId: id });
   const runLabel = readiness.ready ? (data.type === "input" ? "Run this step with the test input" : "Run only this step") : readiness.reason;
 
   useEffect(() => updateNodeInternals(id), [id, portsKey, updateNodeInternals]);
