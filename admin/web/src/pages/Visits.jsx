@@ -6,7 +6,7 @@ import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Select, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
-import { PlanBadge } from "../ui/members.jsx";
+import { PlanBadge, UserId } from "../ui/members.jsx";
 import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const TABS = [
@@ -96,6 +96,7 @@ function MemberSummary({ member, onClear }) {
           <h2>
             {member.name} <PlanBadge role={member.role} />
           </h2>
+          <UserId id={member.id} />
           <p className="home-sub">
             {member.visits
               ? `${formatCount(member.visits)} page views from ${formatDate(member.firstAt)} to ${formatDate(member.lastAt)} · ${member.ips} ${member.ips === 1 ? "IP" : "IPs"} · ${member.browsers} ${member.browsers === 1 ? "browser" : "browsers"}`
@@ -176,6 +177,7 @@ function VisitDetails({ visit: v, onPickMember }) {
       </Detail>
       <Detail label="Came from">{v.referrer && <span className="mono">{v.referrer}</span>}</Detail>
       <Detail label="Member">{v.member && <MemberLink member={v.member} onPick={onPickMember} />}</Detail>
+      <Detail label="User ID">{v.member && <UserId id={v.member.id} />}</Detail>
       <Detail label="Visitor ID">{v.visitorId && <span className="mono">{v.visitorId}</span>}</Detail>
       <Detail label="Time">{new Date(v.at).toLocaleString()}</Detail>
       <Detail label="User agent">{v.userAgent && <span className="mono visit-ua">{v.userAgent}</span>}</Detail>

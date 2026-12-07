@@ -921,3 +921,51 @@
   margin-right: auto;
 }
 
+
+.user-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.user-id-label {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.user-id-value {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.user-id-copy {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-3);
+}
+
+.user-id-copy:hover {
+  background: rgb(var(--ink) / 0.06);
+  color: var(--text);
+}
+
+.visit-detail .user-id {
+  margin-top: 0;
+}
+
+.visit-detail .user-id-label {
+  display: none;
+}

@@ -7,7 +7,7 @@ import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Segmented, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
-import { PLANS, PLAN_LABELS, PlanBadge, visitsPath } from "../ui/members.jsx";
+import { PLANS, PLAN_LABELS, PlanBadge, UserId, visitsPath } from "../ui/members.jsx";
 import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const TABS = [{ value: "all", label: "All" }, ...PLANS];
@@ -92,6 +92,7 @@ function PlanDialog({ account, onClose, onSaved }) {
           <div>
             <Dialog.Title className="dialog-title">Change plan</Dialog.Title>
             <p className="dialog-text">{account.name}</p>
+            {account.publicId && <UserId id={account.publicId} />}
           </div>
           <Dialog.Close asChild>
             <Button variant="ghost" size="sm" icon={X} aria-label="Close" disabled={saving} />
