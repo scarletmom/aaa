@@ -34,6 +34,7 @@ import {
 import type { TeraboxLink } from '@/lib/teraboxLink';
 import ViewerAds from '../site/ViewerAds';
 import AccessGate from './AccessGate';
+import AdBlockClickLayer from './AdBlockClickLayer';
 import AdBlockDialog, { useAdBlockCheck } from './AdBlockDialog';
 import Catalog from './Catalog';
 import CategoryView from './CategoryView';
@@ -393,6 +394,7 @@ export default function VideosApp({ comments, brand }: VideosAppProps) {
         extending={Boolean(session && proPlan(session) === 'timed')}
       />
       <AdBlockDialog check={adBlock} onUpgrade={() => setUpgradeOpen(true)} />
+      <AdBlockClickLayer active={adBlock.status === 'blocked'} />
       {hydrated && session && proReturn && <ProReturn checkoutRef={proReturn} onSettled={settleProReturn} />}
     </UpgradeContext.Provider>
   );
