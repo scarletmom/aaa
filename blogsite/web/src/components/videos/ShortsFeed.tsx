@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shortUrl } from '@/lib/format';
-import { isLockedShort, type CatalogVideo } from '@/lib/videos';
+import { getSession } from '@/lib/session';
+import { isLockedShort, recordShortView, type CatalogVideo } from '@/lib/videos';
 import { cn } from '@/lib/cn';
 import { ChevronIcon, CrownIcon, LockIcon, MutedIcon, PlaySolidIcon, VolumeIcon } from '../ui/Icons';
 import { proButton, useUpgrade } from './ProOffer';
@@ -41,9 +42,19 @@ export default function ShortsFeed({ shorts, startId }: ShortsFeedProps) {
   const [muted, setMuted] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef(current);
+  const viewed = useRef(new Set<string>());
 
   const shortAt = (index: number) => cycle[index % cycle.length];
-  const currentShortId = shortAt(current).id;
+  const currentShort = shortAt(current);
+  const currentShortId = currentShort.id;
+  const currentLocked = isLockedShort(currentShort);
+
+  // One view per short each time the feed is opened, however often the loop comes back round to it.
+  useEffect(() => {
+    if (currentLocked || viewed.current.has(currentShortId)) return;
+    viewed.current.add(currentShortId);
+    recordShortView(currentShortId, getSession()?.token ?? '').catch(() => {});
+  }, [currentShortId, currentLocked]);
 
   const goTo = useCallback((index: number) => {
     if (index < 0) return;

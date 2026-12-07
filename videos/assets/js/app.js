@@ -418,7 +418,7 @@
   }
 
   function shortCard(short) {
-    const meta = short.createdAt ? timeAgo(short.createdAt) : '';
+    const meta = short.views === undefined ? '' : formatViews(short.views);
     return `
       <button class="short" type="button" data-blogsite="${esc(blogsitePaths.short(short.id))}">
         ${thumb(short.thumbnailSmall || short.thumbnail, formatDuration(short.durationSeconds), { className: 'thumb--tall' })}

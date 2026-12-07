@@ -236,6 +236,7 @@ interface ApiShort {
   durationSeconds: number | null;
   free?: boolean;
   locked?: boolean;
+  views?: number;
   createdAt: string | null;
   category: { name: string; avatar?: string } | null;
 }
@@ -253,7 +254,7 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     publishedAt: short.createdAt ?? null,
     startsAt: null,
     live: false,
-    views: null,
+    views: short.views ?? null,
     short: true,
     duration: formatDuration(short.durationSeconds),
     sources: short.locked || !short.videoUrl ? [] : [{ url: short.videoUrl, type: short.type ?? 'native' }],
@@ -261,6 +262,10 @@ function shortToCatalogVideo(short: ApiShort): CatalogVideo {
     pro: !short.free,
     freePreview: null,
   };
+}
+
+export async function recordShortView(id: string, token: string): Promise<void> {
+  await apiRequest(`/api/shorts/${encodeURIComponent(id)}/view`, { method: 'POST', token });
 }
 
 /** The shorts matching search words (title or channel, as the server matches videos) and a channel. */

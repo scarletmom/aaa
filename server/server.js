@@ -516,6 +516,16 @@ app.get(
   })
 );
 
+// Counted once a short has started playing in the Shorts feed.
+app.post(
+  "/api/shorts/:id/view",
+  wrap(requireViewer),
+  wrap(async (req, res) => {
+    if (!(await shorts.addView(req.params.id, req.member))) return res.status(404).json({ error: "Short not found" });
+    res.status(204).end();
+  })
+);
+
 // The Terabox Videos page: finished videos (those with a Terabox URL), a page at a time.
 app.get(
   "/api/terabox/videos",

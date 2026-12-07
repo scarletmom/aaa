@@ -52,10 +52,13 @@ export function videoMeta(video: CatalogVideo): string {
   return video.publishedAt ? timeAgo(video.publishedAt) : '';
 }
 
-/** Views and age, as shown under a title: "1.2M views", "3 days ago"; a live stream's viewers replace "Streaming now". */
+/**
+ * Views and age, as shown under a title: "1.2M views", "3 days ago"; a live stream's viewers replace "Streaming now".
+ * Shorts show only their views.
+ */
 export function videoStats(video: CatalogVideo, { full = false } = {}): string[] {
   const views = video.views !== null && !isUpcoming(video) ? formatViews(video.views, { live: video.live, full }) : '';
-  const meta = video.live && views ? '' : videoMeta(video);
+  const meta = video.short || (video.live && views) ? '' : videoMeta(video);
   return [views, meta].filter(Boolean);
 }
 
