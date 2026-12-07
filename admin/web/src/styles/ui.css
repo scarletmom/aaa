@@ -921,6 +921,48 @@
   margin-right: auto;
 }
 
+.login-number {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.login-number-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-number-row .form-hint {
+  flex: 1;
+  margin: 0;
+}
+
+.login-number.is-issued {
+  padding: 12px 14px;
+  border: 1px solid var(--expr-line);
+  border-radius: var(--r-md);
+  background: var(--expr-soft);
+}
+
+.login-number-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.login-number-value {
+  flex: 1;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.login-number.is-issued .form-hint {
+  margin-top: 8px;
+}
+
 
 .user-id {
   display: flex;

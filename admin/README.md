@@ -71,7 +71,11 @@ sections show a setup notice and Workflows keep working.
   good or until a date. Only `role` and `pro_until` are written, like a Pro purchase, and the member gets
   it on their next page load. Search matches names; it also finds an account number when the server's
   `ACCOUNT_PEPPER` is in this app's `.env` (numbers are stored only as keys made with it). Each row shows
-  where the member was last seen, and **Visits** in the plan dialog opens their visits.
+  where the member was last seen, and **Visits** in the plan dialog opens their visits. The dialog also
+  shows the member's user ID (their public id). A lost login number can't be recovered, so **New login
+  number** issues another, like the site's own "new number": the old one stops working, every device is
+  signed out, and the account keeps its plan, Pro time, payments and visits. The number is shown once. It
+  needs `ACCOUNT_PEPPER` and refuses to run unless it matches the server's (`server_settings`).
 - **Visits**: page views with a member's name on the ones made while signed in. Picking a name (or
   `/visits?user=<public id>`) lists that member's visits, plus those from the same browsers while signed
   out, with every place and device they've used. Search also matches member names. Each visit's **Ad blocker**

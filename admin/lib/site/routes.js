@@ -337,6 +337,14 @@ router.get("/pro-plans", handle(async (req, res) => res.json(await proPlans.list
 router.put("/pro-plans", handle(async (req, res) => res.json(await proPlans.replaceAll(req.body))));
 
 router.put("/users/:key/plan", handle(async (req, res) => res.json(await accounts.setPlan(req.params.key, req.body))));
+router.post(
+  "/users/:key/new-number",
+  handle(async (req, res) => {
+    const issued = await accounts.newLoginNumber(req.params.key);
+    res.set("Cache-Control", "no-store");
+    res.json(issued);
+  })
+);
 
 router.use((err, req, res, next) => {
   if (err instanceof accounts.AccountError) return res.status(err.status).json({ error: err.message });

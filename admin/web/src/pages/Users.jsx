@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Dialog } from "radix-ui";
-import { ChevronRight, Globe, Search, X } from "lucide-react";
+import { ChevronRight, Copy, Globe, KeyRound, Search, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Segmented, TextInput } from "../ui/controls.jsx";
@@ -53,7 +53,74 @@ function Stat({ label, value, note }) {
   );
 }
 
-function PlanDialog({ account, onClose, onSaved }) {
+function LoginNumber({ account, onIssued }) {
+  const { confirm, toast } = useFeedback();
+  const [issued, setIssued] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const issue = async () => {
+    const ok = await confirm({
+      title: "Give a new login number?",
+      description: `${account.name}'s old number stops working and they're signed out on every device. Their plan, Pro time, payments and visits stay. Whoever gets the new number owns the account, so only send it once you're sure it's really them.`,
+      confirmLabel: "Give new number",
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api(`/api/users/${account.key}/new-number`, { method: "POST" });
+      setIssued(result.accountNumber);
+      onIssued(account.key, result.account);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(issued);
+      toast("Login number copied");
+    } catch {
+      toast("Couldn't copy the number", "error");
+    }
+  };
+
+  if (issued) {
+    return (
+      <div className="login-number is-issued" role="status">
+        <span className="login-number-label">New login number</span>
+        <div className="login-number-row">
+          <span className="login-number-value mono">{issued}</span>
+          <Button size="sm" variant="secondary" icon={Copy} onClick={copy}>
+            Copy
+          </Button>
+        </div>
+        <p className="form-hint">Copy it now: it isn't stored anywhere and won't be shown again. The old number no longer works.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="login-number">
+      <div className="login-number-row">
+        <span className="form-hint">Lost their login number? It can't be recovered, but you can give them a new one.</span>
+        <Button size="sm" variant="secondary" icon={KeyRound} loading={busy} onClick={issue}>
+          New login number
+        </Button>
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PlanDialog({ account, onClose, onSaved, onIssued }) {
   const { toast } = useFeedback();
   const [role, setRole] = useState(account.role);
   const [length, setLength] = useState(account.role === "member-pro" && account.proUntil ? "until" : "lifetime");
@@ -147,6 +214,8 @@ function PlanDialog({ account, onClose, onSaved }) {
         )}
         <p className="form-hint plan-hint">They get the new plan the next time they open the news or videos site.</p>
 
+        <LoginNumber account={account} onIssued={onIssued} />
+
         <div className="dialog-actions">
           {account.publicId && (
             <Link to={visitsPath(account.publicId)} className="btn btn-ghost btn-md plan-visits">
@@ -206,6 +275,12 @@ export default function Users() {
     } finally {
       setLoadingMore(false);
     }
+  };
+
+  // A new number changes the account's key, so the row and the open dialog follow it.
+  const onIssued = (oldKey, updated) => {
+    setData((current) => ({ ...current, accounts: current.accounts.map((a) => (a.key === oldKey ? updated : a)) }));
+    setEditing(updated);
   };
 
   // Counts and tab membership change with the plan, so the first page is read again.
@@ -324,7 +399,7 @@ export default function Users() {
       <Dialog.Root open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="overlay" />
-          {editing && <PlanDialog account={editing} onClose={() => setEditing(null)} onSaved={onSaved} />}
+          {editing && <PlanDialog account={editing} onClose={() => setEditing(null)} onSaved={onSaved} onIssued={onIssued} />}
         </Dialog.Portal>
       </Dialog.Root>
     </div>

@@ -1,5 +1,6 @@
-// Members of the blogsite and videos site. The videos server owns the `accounts` table; Studio reads it and
-// changes only role and pro_until, the same two columns the server's Pro checkout writes.
+// Members of the blogsite and videos site. The videos server owns the `accounts` table; Studio reads it, changes
+// role and pro_until (the same two columns the server's Pro checkout writes), and can issue a new login number the way
+// the server's /api/account/new-number does.
 const crypto = require("node:crypto");
 const { getPool } = require("./db");
 const context = require("../context");
@@ -157,4 +158,56 @@ async function setPlan(key, body) {
   return get(key);
 }
 
-module.exports = { AccountError, list, get, setPlan };
+// The server's format and its reason for ending sessions, so the blogsite asks the member to sign in again.
+const newAccountNumber = () => crypto.randomBytes(8).toString("hex").match(/.{4}/g).join("-");
+const SIGNED_OUT = "signed_out";
+
+// A number keyed with a pepper other than the server's would never log in, so the server's check must match first.
+async function requireServerPepper() {
+  if (!pepper()) throw new AccountError("Add the server's ACCOUNT_PEPPER to this workspace to issue login numbers.", 409);
+  const [rows] = await getPool()
+    .query("SELECT value FROM server_settings WHERE name = 'account_pepper_check'")
+    .catch((err) => {
+      if (err.errno === NO_TABLE) return [[]];
+      throw err;
+    });
+  if (!rows.length) throw new AccountError("The videos server hasn't started against this database yet.", 409);
+  const check = crypto.createHmac("sha256", pepper()).update("account pepper check").digest("hex");
+  if (rows[0].value !== check) throw new AccountError("This workspace's ACCOUNT_PEPPER isn't the server's, so a new number wouldn't log in.", 409);
+}
+
+/**
+ * For a member who lost their number: a new one replaces it (the old one stops logging in) and every device is signed
+ * out. Name, plan, Pro time, payments and visits stay, as the public id doesn't change. The number is returned once.
+ */
+async function newLoginNumber(key) {
+  if (!KEY_PATTERN.test(String(key))) throw new AccountError("Member not found", 404);
+  await requireServerPepper();
+  const tables = await optionalTables();
+  const accountNumber = newAccountNumber();
+  const replacement = keyFor(accountNumber);
+  const connection = await getPool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute("UPDATE accounts SET account_key = ? WHERE account_key = ?", [replacement, key]);
+    if (!result.affectedRows) throw new AccountError("Member not found", 404);
+    // Checkouts still waiting on payment must grant Pro to the account under its new key.
+    if (tables.has("pro_checkouts")) await connection.execute("UPDATE pro_checkouts SET account_key = ? WHERE account_key = ?", [replacement, key]);
+    if (tables.has("account_sessions")) {
+      await connection.execute("UPDATE account_sessions SET account_key = ?, ended_reason = COALESCE(ended_reason, ?) WHERE account_key = ?", [
+        replacement,
+        SIGNED_OUT,
+        key,
+      ]);
+    }
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback().catch(() => {});
+    throw err;
+  } finally {
+    connection.release();
+  }
+  return { account: await get(replacement), accountNumber };
+}
+
+module.exports = { AccountError, list, get, setPlan, newLoginNumber };
