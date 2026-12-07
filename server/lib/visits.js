@@ -33,12 +33,15 @@ CREATE TABLE IF NOT EXISTS visits (
   language         VARCHAR(35)     NULL,
   screen           VARCHAR(20)     NULL,
   client_timezone  VARCHAR(64)     NULL,
+  load_id          CHAR(16)        NULL,
+  ad_blocked       TINYINT(1)      NULL,
   PRIMARY KEY (id),
   KEY idx_visits_created (created_at),
   KEY idx_visits_site_created (site, created_at),
   KEY idx_visits_ip (ip),
   KEY idx_visits_account (account_id, created_at),
-  KEY idx_visits_visitor (visitor_id)
+  KEY idx_visits_visitor (visitor_id),
+  KEY idx_visits_load (load_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
 // One row per page load where the browser blocked ads.
@@ -111,12 +114,17 @@ function parseUserAgent(ua) {
   return { device, os: match(SYSTEMS), browser: match(BROWSERS) };
 }
 
-// Tables made before visits were linked to accounts lack these.
+// Tables made before visits were linked to accounts, or to ad blocker checks, lack these.
 const ADDED = [
   ["ALTER TABLE visits ADD COLUMN account_id CHAR(64) NULL AFTER visitor_id", "ER_DUP_FIELDNAME"],
   ["ALTER TABLE visits ADD KEY idx_visits_account (account_id, created_at)", "ER_DUP_KEYNAME"],
   ["ALTER TABLE visits ADD KEY idx_visits_visitor (visitor_id)", "ER_DUP_KEYNAME"],
+  ["ALTER TABLE visits ADD COLUMN load_id CHAR(16) NULL", "ER_DUP_FIELDNAME"],
+  ["ALTER TABLE visits ADD COLUMN ad_blocked TINYINT(1) NULL", "ER_DUP_FIELDNAME"],
+  ["ALTER TABLE visits ADD KEY idx_visits_load (load_id)", "ER_DUP_KEYNAME"],
 ];
+
+const LOAD_ID = /^[0-9a-f]{16}$/;
 
 async function ensureTable() {
   await getPool().query(CREATE_VISITS);
@@ -163,12 +171,30 @@ async function record({ site, ip, userAgent, body, accountId = null }) {
     language: str(body.language, 35),
     screen: /^\d{2,5}x\d{2,5}$/.test(body.screen || "") ? body.screen : null,
     client_timezone: str(body.timezone, 64),
+    load_id: LOAD_ID.test(body.loadId || "") ? body.loadId : null,
+    ad_blocked: typeof body.adBlocked === "boolean" ? body.adBlocked : null,
   };
   await getPool().query("INSERT INTO visits SET ?", [row]);
 }
 
-/** A page load where the browser blocked ads; `accountId` as for `record`. */
+const MARK_RETRY_MS = 3000;
+
+// The check's result can arrive before the page view it belongs to is stored, so one late retry.
+async function markLoad(site, loadId, blocked) {
+  const mark = () =>
+    getPool().query("UPDATE visits SET ad_blocked = ? WHERE load_id = ? AND site = ? AND ad_blocked IS NULL", [blocked, loadId, site]);
+  const [result] = await mark();
+  if (result.affectedRows === 0) {
+    setTimeout(() => mark().catch((err) => console.error(`ad blocker mark failed: ${err.message}`)), MARK_RETRY_MS).unref();
+  }
+}
+
+/** A page load's ad blocker check; only blocked loads get an adblock_visits row. `accountId` as for `record`. */
 async function recordAdBlock({ site, ip, userAgent, body, accountId = null }) {
+  // Pages from before the check reported clear loads only sent blocked ones, without `blocked`.
+  const blocked = body.blocked !== false;
+  if (LOAD_ID.test(body.loadId || "")) await markLoad(site, body.loadId, blocked);
+  if (!blocked) return;
   const geo = geoip.lookup(ip);
   const ua = parseUserAgent(userAgent || "");
   const row = {

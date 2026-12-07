@@ -26,6 +26,13 @@ function timeAgo(iso) {
   return timeFormat.format(new Date(iso));
 }
 
+function AdBlockCell({ blocked }) {
+  if (blocked === null) return <span className="visit-ads visit-ads-unknown" title="Not checked: an older visit, or the page closed before the check finished">—</span>;
+  return blocked ? <span className="visit-ads visit-ads-on">Blocked</span> : <span className="visit-ads">No</span>;
+}
+
+const adBlockText = (blocked) => (blocked === null ? "" : blocked ? "Yes, ads were blocked" : "No");
+
 const percent = (share) => `${Math.round(share * 100)}%`;
 
 const place = (v) => [v.city, v.region].filter(Boolean).join(", ") || v.country || "Unknown location";
@@ -155,6 +162,7 @@ function VisitDetails({ visit: v, onPickMember }) {
       <Detail label="Connection">{connectionText(v)}</Detail>
       <Detail label="Timezone">{[v.timezone, v.clientTimezone && v.clientTimezone !== v.timezone && `device says ${v.clientTimezone}`].filter(Boolean).join(", ")}</Detail>
       <Detail label="Device">{[v.device, v.os, v.browser].filter(Boolean).join(" · ")}</Detail>
+      <Detail label="Ad blocker">{adBlockText(v.adBlocked)}</Detail>
       <Detail label="Screen">{v.screen}</Detail>
       <Detail label="Language">{v.language}</Detail>
       <Detail label="Page">
@@ -347,6 +355,7 @@ export default function Visits() {
             <span>Network</span>
             <span className="col-device">Device</span>
             <span className="col-page">Page</span>
+            <span>Ad blocker</span>
             <span>When</span>
           </div>
           {data.visits.map((v) => {
@@ -384,6 +393,9 @@ export default function Visits() {
                   <span className="visit-cell col-page">
                     <span className="visit-main mono">{v.path || "/"}</span>
                     <span className="visit-sub">{v.site === "news" ? "News site" : "Videos site"}</span>
+                  </span>
+                  <span className="visit-cell">
+                    <AdBlockCell blocked={v.adBlocked} />
                   </span>
                   <span className="visit-when">
                     <span>{timeAgo(v.at)}</span>

@@ -184,7 +184,9 @@ browser's network info, device, OS, browser, language and screen. linkproxy show
   sign-in, so its visits stay anonymous.
 - Gate tokens and stream links (`token=`, `endpoint=`, `url=`, `startapp=`) are cut from the stored path.
 - On the first page of each load, the site checks whether ads are blocked (ad requests refused or ad-looking
-  elements hidden). When they are, it sends `POST /api/visit/adblock` and the server stores a row in
+  elements hidden) and sends the result to `POST /api/visit/adblock`. Every page view carries a random
+  `loadId`, and the result is written to `visits.ad_blocked` on all of that load's rows (null means the check
+  never finished, or the visit predates it). When ads were blocked the server also stores a row in
   `adblock_visits` (created on start, same retention) with the place, device, browser, whether it was Brave,
   and which check caught it. linkproxy shows the share of visitors blocking ads under **Visits**. Blocking
   ads doesn't stop anyone watching: Member Lite viewers are asked once per browser session to allow ads or

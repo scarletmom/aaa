@@ -83,6 +83,7 @@ function rateLimit({ windowMs, limit }) {
 const captchaLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
 const gateLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60 });
 const visitLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120 });
+const adBlockLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120 });
 const teraboxLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
 const historyLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 200 });
 
@@ -211,8 +212,8 @@ const siteByOrigin = new Map(
 );
 
 // Beacons from both sites, sent as text/plain so the browser skips the CORS preflight.
-const visitBeacon = (store) => [
-  visitLimit,
+const visitBeacon = (limit, store) => [
+  limit,
   express.text({ type: "text/plain", limit: "4kb" }),
   wrap(async (req, res) => {
     const site = siteByOrigin.get(req.headers.origin);
@@ -231,8 +232,8 @@ const visitBeacon = (store) => [
   }),
 ];
 
-app.post("/api/visit", ...visitBeacon(visits.record));
-app.post("/api/visit/adblock", ...visitBeacon(visits.recordAdBlock));
+app.post("/api/visit", ...visitBeacon(visitLimit, visits.record));
+app.post("/api/visit/adblock", ...visitBeacon(adBlockLimit, visits.recordAdBlock));
 
 // Step 1: the captcha in front of the video list.
 app.post("/api/pass", captchaLimit, wrap(requireCaptcha), (req, res) => {

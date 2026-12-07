@@ -56,6 +56,8 @@ function toVisit(row) {
     language: row.language,
     screen: row.screen,
     clientTimezone: row.client_timezone,
+    // Null for visits from before the check was recorded, or when it never finished.
+    adBlocked: row.ad_blocked === null || row.ad_blocked === undefined ? null : Boolean(row.ad_blocked),
   };
 }
 

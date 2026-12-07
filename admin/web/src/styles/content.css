@@ -1077,7 +1077,7 @@
 
 .visit-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 104px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 84px 104px;
   align-items: center;
   gap: 16px;
   min-height: 60px;
@@ -1127,6 +1127,25 @@
 .visit-sub {
   color: var(--text-3);
   font-size: 12px;
+}
+
+.visit-ads {
+  align-self: flex-start;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.visit-ads-unknown {
+  color: var(--text-3);
+}
+
+.visit-ads-on {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--expr-soft);
+  box-shadow: inset 0 0 0 1px var(--expr-line);
+  color: var(--expr);
+  font-weight: 500;
 }
 
 .visit-when {
@@ -1212,7 +1231,7 @@
 
 @container content (max-width: 760px) {
   .visit-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 88px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px 88px;
     gap: 12px;
     padding-left: 12px;
   }
