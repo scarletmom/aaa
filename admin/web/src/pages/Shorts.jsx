@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { Crown, Ellipsis, Eye, EyeOff, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, shortPath } from "../lib/content.js";
@@ -9,6 +9,7 @@ import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
+import { useUrlFilters } from "../lib/urlFilters.js";
 
 const ACCESS_OPTIONS = [
   { value: "free", label: "Free" },
@@ -19,10 +20,10 @@ export default function Shorts() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const setQuery = (value) => setFilter("q", value, { replace: true });
   const [shorts, setShorts] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [showThumbs, setShowThumbs] = useThumbnailsPref();

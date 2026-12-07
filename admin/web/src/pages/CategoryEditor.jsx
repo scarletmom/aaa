@@ -9,6 +9,7 @@ import { Field, SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, categoriesOf, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
+import { useUrlFilters } from "../lib/urlFilters.js";
 
 const EMPTY = { name: "", avatar: "", isPro: false, postTags: [] };
 const sameForm = (a, b) =>
@@ -24,8 +25,11 @@ export default function CategoryEditor() {
   const [posts, setPosts] = useState(null);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState("");
-  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [params, setFilter] = useUrlFilters();
+  const search = params.get("q") || "";
+  const setSearch = (value) => setFilter("q", value, { replace: true });
+  const selectedOnly = params.get("selected") === "1";
+  const setSelectedOnly = (on) => setFilter("selected", on ? "1" : "");
   const [setupNeeded, setSetupNeeded] = useState(false);
 
   useEffect(() => {

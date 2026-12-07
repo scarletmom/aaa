@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { Bot, ChevronDown, Monitor, Search, Smartphone, Tablet, UserRound, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
@@ -7,6 +7,7 @@ import { Button, Select, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { PlanBadge } from "../ui/members.jsx";
+import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const TABS = [
   { value: "all", label: "All" },
@@ -184,12 +185,14 @@ function VisitDetails({ visit: v, onPickMember }) {
 
 export default function Visits() {
   const { toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim();
   const user = params.get("user") || "";
-  const ads = AD_FILTERS.some((f) => f.value === params.get("ads")) ? params.get("ads") : "all";
-  const [site, setSite] = useState("all");
+  const ads = pickParam(params, "ads", AD_FILTERS.map((f) => f.value), "all");
+  const setAds = (value) => setFilter("ads", value, { fallback: "all" });
+  const site = pickParam(params, "site", TABS.map((t) => t.value), "all");
+  const setSite = (value) => setFilter("site", value, { fallback: "all" });
   const [data, setData] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -199,37 +202,11 @@ export default function Visits() {
   const url = (before) =>
     `/api/visits?${new URLSearchParams({ site, q: query, ...(user ? { user } : {}), ...(ads !== "all" ? { ads } : {}), ...(before ? { before } : {}) })}`;
 
-  const setAds = (value) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value === "all") next.delete("ads");
-        else next.set("ads", value);
-        return next;
-      },
-      { replace: true }
-    );
-
-  // Keeps the member filter while the search changes.
-  const setQuery = (value) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value) next.set("q", value);
-        else next.delete("q");
-        return next;
-      },
-      { replace: true }
-    );
+  const setQuery = (value) => setFilter("q", value, { replace: true });
 
   const pickMember = (id) => {
     setOpen(null);
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      if (id) next.set("user", id);
-      else next.delete("user");
-      return next;
-    });
+    setFilter("user", id);
   };
 
   useEffect(() => {

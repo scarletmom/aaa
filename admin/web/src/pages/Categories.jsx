@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { Ellipsis, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { categoryPath, formatCount } from "../lib/content.js";
@@ -8,14 +8,15 @@ import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { AccessPill, CategoryAvatar, SetupNotice, isSetupError } from "../ui/site.jsx";
 import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { useUrlFilters } from "../lib/urlFilters.js";
 
 export default function Categories() {
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const setQuery = (value) => setFilter("q", value, { replace: true });
   const phone = usePhone();
   usePageHeader({ title: "Categories", back: { to: "/settings" } });
   const [categories, setCategories] = useState(null);

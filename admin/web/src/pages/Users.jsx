@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { Dialog } from "radix-ui";
 import { ChevronRight, Globe, Search, X } from "lucide-react";
 import { api } from "../lib/api.js";
@@ -8,6 +8,7 @@ import { Button, Segmented, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { PLANS, PLAN_LABELS, PlanBadge, visitsPath } from "../ui/members.jsx";
+import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const TABS = [{ value: "all", label: "All" }, ...PLANS];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -168,11 +169,12 @@ function PlanDialog({ account, onClose, onSaved }) {
 
 export default function Users() {
   const { toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim();
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
-  const [tab, setTab] = useState("all");
+  const setQuery = (value) => setFilter("q", value, { replace: true });
+  const tab = pickParam(params, "plan", TABS.map((t) => t.value), "all");
+  const setTab = (value) => setFilter("plan", value, { fallback: "all" });
   const [data, setData] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);

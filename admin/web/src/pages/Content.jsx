@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { ChevronDown, ChevronUp, Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
@@ -10,6 +10,7 @@ import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
+import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const TABS = [
   { value: "all", label: "All" },
@@ -76,15 +77,17 @@ export default function Content() {
       toast("Couldn't copy the link", "error");
     }
   };
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const setQuery = (value) => setFilter("q", value, { replace: true });
   const [posts, setPosts] = useState(null);
   const [site, setSite] = useState({});
   const [setupNeeded, setSetupNeeded] = useState(false);
-  const [tab, setTab] = useState("all");
-  const [category, setCategory] = useState(ANY_CATEGORY);
+  const tab = pickParam(params, "status", TABS.map((t) => t.value), "all");
+  const setTab = (value) => setFilter("status", value, { fallback: "all" });
+  const category = params.get("category") || ANY_CATEGORY;
+  const setCategory = (value) => setFilter("category", value, { fallback: ANY_CATEGORY });
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
   const [visiting, setVisiting] = useState(null);
   const [importOpen, setImportOpen] = useState(false);

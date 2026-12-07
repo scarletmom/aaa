@@ -25,7 +25,9 @@ npm start              # editor and API on http://localhost:5678
 The editor lives in `web/` (React, React Flow for the canvas, Radix primitives for controls,
 CodeMirror for code and expression fields). It is laid out as a Studio-style admin dashboard: a
 header with search and a Create menu, and a left sidebar with one entry per section (configured in
-`web/src/layout/nav.js`). `/workflows` lists workflows and `/workflows/<id>` opens one in the
+`web/src/layout/nav.js`); Categories, Variables and Workspaces are left out of it and opened from Settings.
+Every list filter (search, tabs, sort, category, page) is kept in the address, so Back and Forward step
+through them and a reload or shared link shows the same list. `/workflows` lists workflows and `/workflows/<id>` opens one in the
 full-screen editor. Set `SITE_NAME` in `.env` to name the website in the sidebar and sign-in page.
 
 Workflows are stored in the MySQL `workflows` table when a database is configured (see below), so

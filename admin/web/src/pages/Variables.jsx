@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { Dialog } from "radix-ui";
 import { ArrowDownToLine, Copy, Ellipsis, Eye, EyeOff, KeyRound, Lock, PencilLine, Plus, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
@@ -10,6 +10,7 @@ import { Field } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { useUrlFilters } from "../lib/urlFilters.js";
 
 const NAME_RULE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const reference = (name) => `{{ $env.${name} }}`;
@@ -153,10 +154,10 @@ function UsedBy({ workflows }) {
 
 export default function Variables() {
   const { confirm, toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
-  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true });
+  const setQuery = (value) => setFilter("q", value, { replace: true });
   const phone = usePhone();
   usePageHeader({ title: "Variables", back: { to: "/settings" } });
   const [data, setData] = useState(null);

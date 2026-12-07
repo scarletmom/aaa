@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Check, ChevronDown, ExternalLink, ImageOff, SearchX } from "lucide-react";
 import { domainOf, webLink } from "../lib/reels.js";
+import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 import { Button } from "../ui/controls.jsx";
 
 const PAGE_SIZE = 24;
@@ -55,8 +56,12 @@ export default function DetailsStep({ draft, update, go }) {
   const searched = Boolean(draft.matches);
   const groups = draft.matches || [];
   const total = groups.reduce((sum, group) => sum + group.results.length, 0);
-  const [tab, setTab] = useState("all");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [params, setFilter] = useUrlFilters();
+  const tab = pickParam(params, "source", ["all", ...groups.map((g) => g.tag)], "all");
+  // Kept per tab, so switching tabs (Back/Forward included) starts each list at one page.
+  const [more, setMore] = useState({ tab, limit: PAGE_SIZE });
+  const limit = more.tab === tab ? more.limit : PAGE_SIZE;
+  const setLimit = (next) => setMore({ tab, limit: next });
   const shown = tab === "all" ? groups.flatMap((group) => group.results).sort((a, b) => (b.similarity ?? -1) - (a.similarity ?? -1)) : groups.find((g) => g.tag === tab)?.results || [];
   const chosen = groups.flatMap((group) => group.results).find((match) => match.key === draft.chosen);
 
@@ -107,10 +112,7 @@ export default function DetailsStep({ draft, update, go }) {
         <>
           <div className="content-tabs reel-tabs" role="tablist" aria-label="Sources">
             {[{ tag: "all", results: { length: total } }, ...groups].map((group) => (
-              <button key={group.tag} type="button" role="tab" aria-selected={tab === group.tag} className="content-tab" onClick={() => {
-                  setTab(group.tag);
-                  setLimit(PAGE_SIZE);
-                }}
+              <button key={group.tag} type="button" role="tab" aria-selected={tab === group.tag} className="content-tab" onClick={() => setFilter("source", group.tag, { fallback: "all" })}
               >
                 {group.tag === "all" ? "All" : group.tag}
                 <span className="content-tab-count mono">{group.results.length}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileUp, PencilLine, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate, teraboxVideoPath } from "../lib/content.js";
@@ -10,6 +10,7 @@ import CsvImportDialog from "../ui/CsvImportDialog.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
+import { useUrlFilters } from "../lib/urlFilters.js";
 
 const IMPORT = {
   title: "Import Terabox videos",
@@ -68,7 +69,7 @@ export default function TeraboxVideos() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setParam, setParams] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
   const sort = SORTS[params.get("sort")] ? params.get("sort") : "newest";
@@ -92,18 +93,6 @@ export default function TeraboxVideos() {
     [videos, query, sort]
   );
 
-  // Changing the search or the order starts again at page 1.
-  const setParam = (key, value, fallback = "") =>
-    setParams(
-      (current) => {
-        const updated = new URLSearchParams(current);
-        if (value && value !== fallback) updated.set(key, value);
-        else updated.delete(key);
-        updated.delete("page");
-        return updated;
-      },
-      { replace: true }
-    );
   const published = videos?.filter((v) => v.public).length ?? 0;
   const views = videos?.reduce((sum, v) => sum + v.views, 0) ?? 0;
 
@@ -189,11 +178,11 @@ export default function TeraboxVideos() {
               placeholder="Search title, key or Terabox URL"
               aria-label="Search Terabox videos by title, key or Terabox URL"
               value={rawQuery}
-              onChange={(e) => setParam("q", e.target.value)}
+              onChange={(e) => setParam("q", e.target.value, { replace: true })}
             />
             <Select
               value={sort}
-              onChange={(value) => setParam("sort", value, "newest")}
+              onChange={(value) => setParam("sort", value, { fallback: "newest" })}
               className="toolbar-select"
               aria-label="Sort"
               options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}

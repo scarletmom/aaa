@@ -77,11 +77,12 @@ function HeaderSearch() {
   const update = (value) => {
     if (pathname === section.to)
       setParams(
-        // A new search drops other filters and the page, but keeps the list's sort order.
+        // Keeps the list's other filters; a new search starts again at page 1.
         (current) => {
-          const updated = new URLSearchParams();
+          const updated = new URLSearchParams(current);
           if (value) updated.set("q", value);
-          if (current.get("sort")) updated.set("sort", current.get("sort"));
+          else updated.delete("q");
+          updated.delete("page");
           return updated;
         },
         { replace: true }
@@ -316,7 +317,7 @@ export default function StudioShell() {
       {!isPhone && (
         <aside className="studio-sidebar" aria-label="Studio navigation">
           <nav className="studio-nav">
-            {NAV.map(({ to, label, icon: Icon }) => (
+            {NAV.filter((item) => item.sidebar !== false).map(({ to, label, icon: Icon }) => (
               <NavLink key={to} to={to} className="nav-item" title={mode === "mini" ? label : undefined}>
                 <Icon size={20} strokeWidth={1.5} className="nav-icon" />
                 <span className="nav-label">{label}</span>

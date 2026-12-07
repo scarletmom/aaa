@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { Copy, Ellipsis, Lock, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { USAGES, createWorkflow, iconFor, relativeTime, usageOf, workflowPath } from "../lib/workflow.js";
@@ -7,6 +7,7 @@ import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
+import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const MAX_STEPS = 7;
 const TABS = [
@@ -85,21 +86,12 @@ export default function Workflows() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-  const [params, setParams] = useSearchParams();
+  const [params, setParam] = useUrlFilters();
   const query = params.get("q") || "";
   const sort = SORTS[params.get("sort")] ? params.get("sort") : "newest";
-  const setParam = (key, value, fallback = "") =>
-    setParams(
-      (current) => {
-        const updated = new URLSearchParams(current);
-        if (value && value !== fallback) updated.set(key, value);
-        else updated.delete(key);
-        return updated;
-      },
-      { replace: true }
-    );
   const [workflows, setWorkflows] = useState(null);
-  const [filter, setFilter] = useState("all");
+  const filter = pickParam(params, "tab", TABS.map((t) => t.value), "all");
+  const setFilter = (value) => setParam("tab", value, { fallback: "all" });
   const [creating, setCreating] = useState(false);
 
   const refresh = () =>
@@ -211,11 +203,11 @@ export default function Workflows() {
           placeholder="Search workflows"
           aria-label="Search workflows"
           value={query}
-          onChange={(e) => setParam("q", e.target.value)}
+          onChange={(e) => setParam("q", e.target.value, { replace: true })}
         />
         <Select
           value={sort}
-          onChange={(value) => setParam("sort", value, "newest")}
+          onChange={(value) => setParam("sort", value, { fallback: "newest" })}
           className="toolbar-select"
           aria-label="Sort"
           options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
