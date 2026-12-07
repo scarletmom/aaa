@@ -4,6 +4,8 @@ const PAGE_SIZE = 50;
 const SITES = new Set(["videos", "news"]);
 // The videos server creates the table on its first start; until then there's nothing to show.
 const NO_TABLE = 1146;
+// visits.ad_blocked arrives with the videos server's next start.
+const BAD_FIELD = 1054;
 const PUBLIC_ID = /^[0-9a-f]{64}$/;
 const PLACE_LIMIT = 10;
 const DEVICE_LIMIT = 6;
@@ -202,10 +204,13 @@ async function summary(base) {
   };
 }
 
-async function list({ site, q, user, before }) {
+const AD_FILTERS = { blocked: "ad_blocked = 1", clear: "ad_blocked = 0" };
+
+async function list({ site, q, user, ads, before }) {
   const linked = await linking();
   const base = filters({ site, q, user }, linked);
-  const where = [...base.where];
+  // Only the list: the summary keeps counting every visit, so the ad blocker share stays meaningful.
+  const where = [...base.where, ...(AD_FILTERS[ads] ? [AD_FILTERS[ads]] : [])];
   const args = [...base.args];
   const cursor = Number(before);
   if (Number.isSafeInteger(cursor) && cursor > 0) {
@@ -228,6 +233,7 @@ async function list({ site, q, user, before }) {
       ...(before ? {} : { summary: await summary(base), ...(filteringMember ? { member: await memberSummary(user) } : {}) }),
     };
   } catch (err) {
+    if (err.errno === BAD_FIELD && AD_FILTERS[ads]) return { visits: [], next: null, linked, adsPending: true };
     if (err.errno !== NO_TABLE) throw err;
     return { visits: [], next: null, summary: { today: 0, week: 0, visitorsWeek: 0, countries: [] }, waiting: true };
   }

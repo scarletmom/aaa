@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { Bot, ChevronDown, Monitor, Search, Smartphone, Tablet, UserRound, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
-import { Button, TextInput } from "../ui/controls.jsx";
+import { Button, Select, TextInput } from "../ui/controls.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { PlanBadge } from "../ui/members.jsx";
@@ -12,6 +12,11 @@ const TABS = [
   { value: "all", label: "All" },
   { value: "videos", label: "Videos site" },
   { value: "news", label: "News site" },
+];
+const AD_FILTERS = [
+  { value: "all", label: "All visits" },
+  { value: "blocked", label: "Ads blocked" },
+  { value: "clear", label: "Ads not blocked" },
 ];
 const DEVICE_ICONS = { mobile: Smartphone, tablet: Tablet, desktop: Monitor, bot: Bot };
 
@@ -183,6 +188,7 @@ export default function Visits() {
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim();
   const user = params.get("user") || "";
+  const ads = AD_FILTERS.some((f) => f.value === params.get("ads")) ? params.get("ads") : "all";
   const [site, setSite] = useState("all");
   const [data, setData] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
@@ -190,7 +196,19 @@ export default function Visits() {
   const [open, setOpen] = useState(null);
   const request = useRef(0);
 
-  const url = (before) => `/api/visits?${new URLSearchParams({ site, q: query, ...(user ? { user } : {}), ...(before ? { before } : {}) })}`;
+  const url = (before) =>
+    `/api/visits?${new URLSearchParams({ site, q: query, ...(user ? { user } : {}), ...(ads !== "all" ? { ads } : {}), ...(before ? { before } : {}) })}`;
+
+  const setAds = (value) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "all") next.delete("ads");
+        else next.set("ads", value);
+        return next;
+      },
+      { replace: true }
+    );
 
   // Keeps the member filter while the search changes.
   const setQuery = (value) =>
@@ -224,7 +242,7 @@ export default function Visits() {
       query ? 300 : 0
     );
     return () => clearTimeout(timer);
-  }, [site, query, user]);
+  }, [site, query, user, ads]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -329,6 +347,7 @@ export default function Visits() {
           value={rawQuery}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <Select value={ads} onChange={setAds} className="toolbar-select" aria-label="Ad blocker" options={AD_FILTERS} />
       </div>
 
       {data === null ? (
@@ -339,10 +358,14 @@ export default function Visits() {
         </div>
       ) : data.visits.length === 0 ? (
         <div className="empty-state">
-          <h2>{query || user ? "No visits match" : "No visits yet"}</h2>
+          <h2>{query || user || ads !== "all" ? "No visits match" : "No visits yet"}</h2>
           <p>
-            {query
+            {data.adsPending
+              ? "Visits get their ad blocker result once the videos server has restarted with this update."
+              : query
               ? `Nothing matches “${query}”`
+              : ads !== "all"
+              ? `No visits with ads ${ads === "blocked" ? "blocked" : "not blocked"} yet`
               : data.waiting
                 ? "The videos server creates the visits table on its next start. Visits show up here once people open the sites."
                 : "Visits show up here once people open the videos or news site"}
