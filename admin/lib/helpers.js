@@ -115,11 +115,15 @@ function kvToObject(list) {
   return out;
 }
 
+const DEFAULT_USER_AGENT = "n8n";
+
 async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers(options.headers);
+  if (!headers.has("user-agent")) headers.set("User-Agent", DEFAULT_USER_AGENT);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { ...options, headers, signal: controller.signal });
   } catch (err) {
     throw new Error(err.name === "AbortError" ? `Request timed out after ${timeoutMs} ms` : err.cause?.message || err.message);
   } finally {
