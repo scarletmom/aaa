@@ -194,6 +194,8 @@ const http = {
     let current = params;
     const maxAttempts = Math.min(Math.max(Number(params.maxAttempts) || 20, 1), 500);
     const intervalMs = Math.min(Math.max(Number(params.intervalMs) || 0, 0), 10 * 60 * 1000);
+    // Delivery runs answer a waiting visitor, so they cap how long a poll may go on.
+    const deadline = ctx.pollLimitMs ? Date.now() + ctx.pollLimitMs : Infinity;
     for (let attempt = 1; ; attempt += 1) {
       let output;
       let statusError = null;
@@ -207,13 +209,11 @@ const http = {
       }
       if (!statusError && conditions.matches(ctx.resolve(params.until, { $response: output, $attempt: attempt }), "all")) return output;
       ctx.logs.push(`Try ${attempt}: ${statusError ? statusError.message.slice(0, 120) : "not done yet"}`);
-      if (attempt >= maxAttempts && statusError) {
-        statusError.message = `Still HTTP ${output.status} after ${attempt} tries`;
-        statusError.output = output;
-        throw statusError;
-      }
-      if (attempt >= maxAttempts) {
-        const error = new Error(`"Stop when" still wasn't met after ${attempt} tries`);
+      const outOfTime = Date.now() + intervalMs > deadline;
+      if (attempt >= maxAttempts || outOfTime) {
+        const why = outOfTime && attempt < maxAttempts ? ` (delivery workflows poll for at most ${ctx.pollLimitMs / 1000} s)` : "";
+        const error = statusError || new Error();
+        error.message = statusError ? `Still HTTP ${output.status} after ${attempt} tries${why}` : `"Stop when" still wasn't met after ${attempt} tries${why}`;
         error.output = output;
         throw error;
       }

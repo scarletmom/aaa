@@ -5,6 +5,8 @@ const { usedFor } = require("./usage");
 const context = require("./context");
 
 const MAX_CACHE_ENTRIES = 2000;
+// A visitor waits on a delivery run, so a Repeat until step there may poll for this long at most.
+const DELIVERY_POLL_LIMIT_MS = 15000;
 const cacheOf = () => context.current().local("resolverCache", () => new Map());
 
 function forgetCache(workflowId) {
@@ -12,14 +14,14 @@ function forgetCache(workflowId) {
   for (const key of cache.keys()) if (key.startsWith(`${workflowId}:`)) cache.delete(key);
 }
 
-async function run(workflow, input, mode) {
+async function run(workflow, input, mode, options = {}) {
   const { cacheSeconds } = inputSettings(workflow);
   const cache = cacheOf();
   const key = `${workflow.id}:${JSON.stringify(input)}`;
   const hit = cache.get(key);
   if (cacheSeconds > 0 && hit && hit.expiresAt > Date.now()) return { ...hit.execution, cached: true };
 
-  const execution = store.record(await runWorkflow(workflow, input, { mode }));
+  const execution = store.record(await runWorkflow(workflow, input, { mode, ...options }));
   if (cacheSeconds > 0 && execution.status === "success") {
     if (cache.size >= MAX_CACHE_ENTRIES) cache.clear();
     cache.set(key, { execution, expiresAt: Date.now() + cacheSeconds * 1000 });
@@ -35,7 +37,7 @@ async function resolveUrl(url, input = { url }, mode = "resolve") {
     const settings = inputSettings(workflow);
     if (!matchUrl(settings.matchType, settings.matchValue, url)) continue;
 
-    const execution = await run(workflow, input, mode);
+    const execution = await run(workflow, input, mode, { pollLimitMs: DELIVERY_POLL_LIMIT_MS });
     const meta = { matched: true, workflow: workflow.name, workflowId: workflow.id, executionId: execution.id, durationMs: execution.durationMs };
     if (execution.status !== "success") {
       const error = execution.error?.message;

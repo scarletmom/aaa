@@ -182,7 +182,7 @@ function servicesFor(workflow, { depth, stack }) {
 }
 
 // Runs one step over its incoming items and returns its output as ports: an array of item lists.
-async function runStep(node, type, items, record, makeScope, services) {
+async function runStep(node, type, items, record, makeScope, services, { pollLimitMs } = {}) {
   const resolveFor = (item, index) => resolveParams(type, node.params, makeScope(item, index));
 
   if (type.kind === "batch") {
@@ -197,7 +197,7 @@ async function runStep(node, type, items, record, makeScope, services) {
     const params = resolveParams(type, node.params, scope);
     const resolve = (value, extra) => resolveValue(value, vm.createContext({ ...scope, ...extra }));
     const reresolve = (extra) => resolveParams(type, node.params, { ...scope, ...extra });
-    const result = await type.execute(params, { json: item, scope, logs: record.logs, index, services, resolve, reresolve });
+    const result = await type.execute(params, { json: item, scope, logs: record.logs, index, services, resolve, reresolve, pollLimitMs });
     if (type.kind === "route") {
       for (const port of result) (ports[port] ||= []).push(item);
     } else if (type.kind === "expand") {
@@ -210,7 +210,7 @@ async function runStep(node, type, items, record, makeScope, services) {
   return ports;
 }
 
-async function runWorkflow(workflow, input, { mode = "manual", depth = 0, stack = [] } = {}) {
+async function runWorkflow(workflow, input, { mode = "manual", depth = 0, stack = [], pollLimitMs } = {}) {
   const started = Date.now();
   const execution = {
     id: crypto.randomUUID(),
@@ -254,7 +254,7 @@ async function runWorkflow(workflow, input, { mode = "manual", depth = 0, stack 
 
       const nodeStart = Date.now();
       try {
-        const ports = await runStep(node, type, items, record, makeScope, services);
+        const ports = await runStep(node, type, items, record, makeScope, services, { pollLimitMs });
         record.output = ports;
         record.status = "success";
         outputs.set(node.id, ports);

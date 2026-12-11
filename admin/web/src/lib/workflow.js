@@ -214,7 +214,6 @@ export const usageOf = (workflow) => (workflow?.usage?.length ? workflow.usage :
 export function deliveryBlockers(nodes, types) {
   return nodes.flatMap((node) => {
     if (types[node.data.type]?.pipelineOnly) return [`${node.data.name} (${types[node.data.type].label})`];
-    if (node.data.type === "http" && node.data.params?.repeat) return [`${node.data.name} (Repeat until)`];
     if (JSON.stringify(node.data.params || {}).includes("$env")) return [`${node.data.name} ($env)`];
     return [];
   });

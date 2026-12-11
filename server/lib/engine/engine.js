@@ -58,7 +58,8 @@ function resolveParams(type, raw, scope) {
   let context = null;
   for (const def of type.params) {
     const value = raw?.[def.name] ?? def.default;
-    if (type.noExpressions || def.type === "code" || def.type === "json") {
+    // Deferred params are resolved by the step itself, e.g. a condition checked after each request.
+    if (type.noExpressions || def.type === "code" || def.type === "json" || def.deferred) {
       params[def.name] = value;
       continue;
     }
@@ -114,6 +115,9 @@ function scopeBuilder({ items, triggerOutput, byName, execution }) {
     $node: Object.fromEntries([...byName].map(([name, all]) => [name, { json: all[index] ?? all[0], items: all }])),
     $now: new Date().toISOString(),
     $execution: { id: execution.id, mode: execution.mode },
+    // A repeating step's previous response; null on its first try and in every other step.
+    $response: null,
+    $attempt: 1,
     $enc: encodeURIComponent,
     $dec: decodeURIComponent,
     $url: urlParts,
@@ -121,7 +125,7 @@ function scopeBuilder({ items, triggerOutput, byName, execution }) {
 }
 
 // Runs one step over its incoming items and returns its output as ports: an array of item lists.
-async function runStep(node, type, items, record, makeScope) {
+async function runStep(node, type, items, record, makeScope, { pollLimitMs } = {}) {
   const resolveFor = (item, index) => resolveParams(type, node.params, makeScope(item, index));
 
   if (type.kind === "batch") {
@@ -134,7 +138,9 @@ async function runStep(node, type, items, record, makeScope) {
     const item = items[index];
     const scope = makeScope(item, index);
     const params = resolveParams(type, node.params, scope);
-    const result = await type.execute(params, { json: item, scope, logs: record.logs, index });
+    const resolve = (value, extra) => resolveValue(value, vm.createContext({ ...scope, ...extra }));
+    const reresolve = (extra) => resolveParams(type, node.params, { ...scope, ...extra });
+    const result = await type.execute(params, { json: item, scope, logs: record.logs, index, resolve, reresolve, pollLimitMs });
     if (type.kind === "route") {
       for (const port of result) (ports[port] ||= []).push(item);
     } else if (type.kind === "expand") {
@@ -147,7 +153,7 @@ async function runStep(node, type, items, record, makeScope) {
   return ports;
 }
 
-async function runWorkflow(workflow, input, { mode = "manual" } = {}) {
+async function runWorkflow(workflow, input, { mode = "manual", pollLimitMs } = {}) {
   const started = Date.now();
   const execution = {
     id: crypto.randomUUID(),
@@ -190,7 +196,7 @@ async function runWorkflow(workflow, input, { mode = "manual" } = {}) {
 
       const nodeStart = Date.now();
       try {
-        const ports = await runStep(node, type, items, record, makeScope);
+        const ports = await runStep(node, type, items, record, makeScope, { pollLimitMs });
         record.output = ports;
         record.status = "success";
         outputs.set(node.id, ports);

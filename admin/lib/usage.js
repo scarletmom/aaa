@@ -20,7 +20,6 @@ function deliveryProblems(workflow) {
   for (const node of workflow?.nodes || []) {
     const type = NODE_TYPES[node.type];
     if (type?.pipelineOnly) problems.push(`“${node.name}” is a ${type.label} step`);
-    else if (node.type === "http" && node.params?.repeat) problems.push(`“${node.name}” uses Repeat until`);
     else if (JSON.stringify(node.params || {}).includes("$env")) problems.push(`“${node.name}” uses $env`);
   }
   return problems;

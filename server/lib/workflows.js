@@ -4,6 +4,8 @@ const { matchUrl, qualitiesOf, episodesOf } = require("./engine/helpers");
 
 const LIST_TTL_MS = 30 * 1000;
 const MAX_CACHE_ENTRIES = 2000;
+// A visitor waits on these runs, so a Repeat until step may poll for this long at most.
+const DELIVERY_POLL_LIMIT_MS = 15000;
 
 let cachedList = null;
 const byIdCache = new Map();
@@ -51,7 +53,7 @@ async function run(workflow, input) {
   const hit = results.get(key);
   if (cacheSeconds > 0 && hit && hit.expiresAt > Date.now()) return hit.execution;
 
-  const execution = await runWorkflow(workflow, input, { mode: "server" });
+  const execution = await runWorkflow(workflow, input, { mode: "server", pollLimitMs: DELIVERY_POLL_LIMIT_MS });
   if (cacheSeconds > 0 && execution.status === "success") {
     if (results.size >= MAX_CACHE_ENTRIES) results.clear();
     results.set(key, { execution, expiresAt: Date.now() + cacheSeconds * 1000 });

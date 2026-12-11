@@ -157,86 +157,134 @@ const http = {
     { name: "redirect", label: "Redirects", type: "select", options: ["follow", "manual"], default: "follow" },
     { name: "failOnError", label: "Fail on error status", type: "boolean", default: true },
     { name: "timeoutMs", label: "Timeout (ms)", type: "number", default: 10000 },
+    { name: "repeat", label: "Repeat until a condition is met (polling)", type: "boolean", default: false },
+    {
+      name: "until",
+      label: "Stop when",
+      type: "conditions",
+      unit: "condition",
+      operators: conditions.OPERATORS,
+      deferred: true,
+      default: [{ left: "{{ $response.body.status }}", op: "equals", right: "done" }],
+      show: { repeat: [true] },
+    },
+    { name: "intervalMs", label: "Wait between tries (ms)", type: "number", default: 3000, show: { repeat: [true] } },
+    { name: "maxAttempts", label: "Give up after (tries)", type: "number", default: 20, show: { repeat: [true] } },
   ],
-  async execute(params) {
-    const timeoutMs = Number(params.timeoutMs) || 10000;
-    let target;
-    try {
-      target = new URL(String(params.url).trim());
-    } catch {
-      throw new Error(`Invalid URL: ${params.url}`);
-    }
-    if (!/^https?:$/.test(target.protocol)) throw new Error(`URL must be http(s): ${target}`);
-    for (const [key, value] of Object.entries(helpers.kvToObject(params.query))) target.searchParams.set(key, value);
-
-    const headers = helpers.kvToObject(params.headers);
-    const hasHeader = (name) => Object.keys(headers).some((key) => key.toLowerCase() === name);
-    const options = { method: params.method, headers, redirect: params.redirect === "manual" ? "manual" : "follow" };
-
-    if (params.method !== "GET" && params.method !== "HEAD" && params.bodyType !== "none") {
-      if (params.bodyType === "json") {
-        options.body = typeof params.body === "string" ? params.body : JSON.stringify(params.body);
-        if (!hasHeader("content-type")) headers["Content-Type"] = "application/json";
-      } else if (params.bodyType === "form") {
-        options.body = new URLSearchParams(lines(params.body)).toString();
-        if (!hasHeader("content-type")) headers["Content-Type"] = "application/x-www-form-urlencoded";
-      } else if (params.bodyType === "multipart") {
-        options.body = await multipartBody(params.multipart, timeoutMs);
-        // fetch writes the multipart boundary into Content-Type; a hand-set one would break the upload.
-        for (const key of Object.keys(headers)) if (key.toLowerCase() === "content-type") delete headers[key];
-      } else if (params.bodyType === "file") {
-        const file = await loadFile(params.file, { mimeType: params.fileContentType, timeoutMs });
-        options.body = file.buffer;
-        if (!hasHeader("content-type")) headers["Content-Type"] = file.mimeType;
-      } else {
-        options.body = String(params.body ?? "");
-      }
-    }
-
-    const res = await helpers.fetchWithTimeout(target.toString(), options, timeoutMs);
-    const contentType = res.headers.get("content-type") || "";
-    const asFile = params.method !== "HEAD" && (params.responseFormat === "binary" || (params.responseFormat === "auto" && res.ok && isBinaryType(contentType)));
-    const file = asFile ? await fileFromResponse(res, res.url || target.toString()) : null;
-    const text = file || params.method === "HEAD" ? "" : (await res.text()).slice(0, MAX_BODY_BYTES);
-
-    let body = text;
-    if (file) {
-      body = "";
-    } else if (params.responseFormat === "json") {
+  // With Repeat on, sends the request until "Stop when" holds. From the second try, every field is
+  // resolved again with $response (the previous try's response) and $attempt, so a poll can send back what it got.
+  async execute(params, ctx) {
+    if (!params.repeat) return sendRequest(params);
+    let current = params;
+    const maxAttempts = Math.min(Math.max(Number(params.maxAttempts) || 20, 1), 500);
+    const intervalMs = Math.min(Math.max(Number(params.intervalMs) || 0, 0), 10 * 60 * 1000);
+    // Delivery runs answer a waiting visitor, so they cap how long a poll may go on.
+    const deadline = ctx.pollLimitMs ? Date.now() + ctx.pollLimitMs : Infinity;
+    for (let attempt = 1; ; attempt += 1) {
+      let output;
+      let statusError = null;
       try {
-        body = JSON.parse(text);
-      } catch {
-        throw new Error(`Response is not JSON: ${text.slice(0, 200)}`);
+        output = { ...(await sendRequest(current)), attempts: attempt };
+      } catch (error) {
+        // An error status is just another "not done yet" until the tries run out; other failures stop at once.
+        if (!error.output) throw error;
+        statusError = error;
+        output = { ...error.output, attempts: attempt };
       }
-    } else if (params.responseFormat === "auto" && (contentType.includes("json") || /^\s*[[{]/.test(text))) {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        body = text;
+      if (!statusError && conditions.matches(ctx.resolve(params.until, { $response: output, $attempt: attempt }), "all")) return output;
+      ctx.logs.push(`Try ${attempt}: ${statusError ? statusError.message.slice(0, 120) : "not done yet"}`);
+      const outOfTime = Date.now() + intervalMs > deadline;
+      if (attempt >= maxAttempts || outOfTime) {
+        const why = outOfTime && attempt < maxAttempts ? ` (delivery workflows poll for at most ${ctx.pollLimitMs / 1000} s)` : "";
+        const error = statusError || new Error();
+        error.message = statusError ? `Still HTTP ${output.status} after ${attempt} tries${why}` : `"Stop when" still wasn't met after ${attempt} tries${why}`;
+        error.output = output;
+        throw error;
       }
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      current = ctx.reresolve({ $response: output, $attempt: attempt + 1 });
     }
-
-    const cookies = helpers.setCookies(res);
-    const output = {
-      status: res.status,
-      ok: res.ok,
-      url: res.url || target.toString(),
-      location: res.headers.get("location") || "",
-      headers: Object.fromEntries(res.headers),
-      cookies,
-      cookieHeader: helpers.cookieHeader(cookies),
-      body,
-      ...(file ? { file } : {}),
-    };
-    const isRedirect = res.status >= 300 && res.status < 400;
-    if (params.failOnError && !res.ok && !(isRedirect && params.redirect === "manual")) {
-      const error = new Error(`HTTP ${res.status} from ${target.host}: ${text.slice(0, 200)}`);
-      error.output = output;
-      throw error;
-    }
-    return output;
   },
 };
+
+async function sendRequest(params) {
+  const timeoutMs = Number(params.timeoutMs) || 10000;
+  let target;
+  try {
+    target = new URL(String(params.url).trim());
+  } catch {
+    throw new Error(`Invalid URL: ${params.url}`);
+  }
+  if (!/^https?:$/.test(target.protocol)) throw new Error(`URL must be http(s): ${target}`);
+  for (const [key, value] of Object.entries(helpers.kvToObject(params.query))) target.searchParams.set(key, value);
+
+  const headers = helpers.kvToObject(params.headers);
+  const hasHeader = (name) => Object.keys(headers).some((key) => key.toLowerCase() === name);
+  const options = { method: params.method, headers, redirect: params.redirect === "manual" ? "manual" : "follow" };
+
+  if (params.method !== "GET" && params.method !== "HEAD" && params.bodyType !== "none") {
+    if (params.bodyType === "json") {
+      options.body = typeof params.body === "string" ? params.body : JSON.stringify(params.body);
+      if (!hasHeader("content-type")) headers["Content-Type"] = "application/json";
+    } else if (params.bodyType === "form") {
+      options.body = new URLSearchParams(lines(params.body)).toString();
+      if (!hasHeader("content-type")) headers["Content-Type"] = "application/x-www-form-urlencoded";
+    } else if (params.bodyType === "multipart") {
+      options.body = await multipartBody(params.multipart, timeoutMs);
+      // fetch writes the multipart boundary into Content-Type; a hand-set one would break the upload.
+      for (const key of Object.keys(headers)) if (key.toLowerCase() === "content-type") delete headers[key];
+    } else if (params.bodyType === "file") {
+      const file = await loadFile(params.file, { mimeType: params.fileContentType, timeoutMs });
+      options.body = file.buffer;
+      if (!hasHeader("content-type")) headers["Content-Type"] = file.mimeType;
+    } else {
+      options.body = String(params.body ?? "");
+    }
+  }
+
+  const res = await helpers.fetchWithTimeout(target.toString(), options, timeoutMs);
+  const contentType = res.headers.get("content-type") || "";
+  const asFile = params.method !== "HEAD" && (params.responseFormat === "binary" || (params.responseFormat === "auto" && res.ok && isBinaryType(contentType)));
+  const file = asFile ? await fileFromResponse(res, res.url || target.toString()) : null;
+  const text = file || params.method === "HEAD" ? "" : (await res.text()).slice(0, MAX_BODY_BYTES);
+
+  let body = text;
+  if (file) {
+    body = "";
+  } else if (params.responseFormat === "json") {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new Error(`Response is not JSON: ${text.slice(0, 200)}`);
+    }
+  } else if (params.responseFormat === "auto" && (contentType.includes("json") || /^\s*[[{]/.test(text))) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+  }
+
+  const cookies = helpers.setCookies(res);
+  const output = {
+    status: res.status,
+    ok: res.ok,
+    url: res.url || target.toString(),
+    location: res.headers.get("location") || "",
+    headers: Object.fromEntries(res.headers),
+    cookies,
+    cookieHeader: helpers.cookieHeader(cookies),
+    body,
+    ...(file ? { file } : {}),
+  };
+  const isRedirect = res.status >= 300 && res.status < 400;
+  if (params.failOnError && !res.ok && !(isRedirect && params.redirect === "manual")) {
+    const error = new Error(`HTTP ${res.status} from ${target.host}: ${text.slice(0, 200)}`);
+    error.output = output;
+    throw error;
+  }
+  return output;
+}
 
 const MAX_MATCHES = 1000;
 
