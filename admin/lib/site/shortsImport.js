@@ -3,6 +3,7 @@ const { readCsv, parseCreatedAt } = require("./csv");
 const { parseDuration } = require("./media");
 const shorts = require("./shorts");
 const { categoryLookup } = require("./postImport");
+const categories = require("./categories");
 
 const FIELDS = ["remoteId", "title", "videoUrl", "thumbnail", "duration", "category", "createdAt"];
 const HEADER_NAMES = {
@@ -38,9 +39,10 @@ function shortOf(cells, read, categoryIdOf) {
   if (thumbnail && !HTTP_URL.test(thumbnail)) return { error: "thumbnail must start with http:// or https://" };
   if (thumbnail.length > 2048) return { error: "thumbnail is longer than 2048 characters" };
   if (Number.isNaN(durationSeconds)) return { error: `duration “${durationText}” isn't seconds, m:ss or h:mm:ss` };
-  if (categoryId === false) return { error: `category “${categoryText}” doesn't exist` };
+  if (categoryId === false && /^\d+$/.test(categoryText)) return { error: `no category has the id ${categoryText}` };
   if (createdAt === false) return { error: `created_at “${createdText}” isn't a date like 2026-11-28 14:30:00 or a Unix timestamp` };
-  return { short: { remoteId, title, videoUrl, thumbnail, durationSeconds, categoryId, createdAt } };
+  const newCategory = categoryId === false ? categoryText : "";
+  return { short: { remoteId, title, videoUrl, thumbnail, durationSeconds, categoryId: newCategory ? null : categoryId, createdAt }, newCategory };
 }
 
 function duplicateReason(short, inFile, taken) {
@@ -68,8 +70,9 @@ async function importCsv(csv, { source = "" } = {}) {
   const inFile = { remoteIds: new Set(), urls: new Set() };
   const accepted = [];
   const skipped = [];
+  const created = new Map();
   for (const { cells, row } of rows) {
-    const { short, error } = shortOf(cells, cell, categoryIdOf);
+    const { short, error, newCategory } = shortOf(cells, cell, categoryIdOf);
     const reason = error || duplicateReason(short, inFile, taken);
     if (reason) {
       skipped.push({ row, reason });
@@ -77,6 +80,12 @@ async function importCsv(csv, { source = "" } = {}) {
     }
     if (short.remoteId) inFile.remoteIds.add(short.remoteId.toLowerCase());
     inFile.urls.add(short.videoUrl.toLowerCase());
+    // Created only for rows that will be added, so a skipped row leaves no empty category behind.
+    if (newCategory) {
+      const key = newCategory.toLowerCase();
+      if (!created.has(key)) created.set(key, await categories.create({ name: newCategory, avatar: "" }));
+      short.categoryId = created.get(key);
+    }
     accepted.push(short);
   }
 
