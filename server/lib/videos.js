@@ -208,19 +208,14 @@ const MAX_PAGE_SIZE = 100;
 const matchesQuery = (video, needle) =>
   [video.title, video.description, ...video.categories.map((category) => category.name)].join(" ").toLowerCase().includes(needle);
 
-// A channel's picture is its category avatar, or else its newest video's thumbnail.
+// A channel's picture is its category avatar; without one the sites show the name's first letter.
 function channelsOf(all) {
   const channels = new Map();
-  const newestFirst = [...all].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  for (const video of newestFirst) {
-    const thumbnail = video.thumbnailSmall || video.thumbnail;
+  for (const video of all) {
     for (const category of video.categories) {
       const known = channels.get(category.name);
-      if (!known) channels.set(category.name, { name: category.name, slug: category.slug, avatar: category.avatar || thumbnail, count: 1 });
-      else {
-        known.count += 1;
-        if (!known.avatar) known.avatar = thumbnail;
-      }
+      if (!known) channels.set(category.name, { name: category.name, slug: category.slug, avatar: category.avatar, count: 1 });
+      else known.count += 1;
     }
   }
   return [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));

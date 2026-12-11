@@ -140,7 +140,7 @@ export async function fetchVideoPage({ page, query, channel, category }: PageReq
     if (!name) continue;
     const known = channels.get(name);
     if (known) known.count += 1;
-    else channels.set(name, { name, slug: video.category?.slug ?? '', avatar: video.category?.avatar || video.thumbnailSmall || video.thumbnail, count: 1 });
+    else channels.set(name, { name, slug: video.category?.slug ?? '', avatar: video.category?.avatar ?? '', count: 1 });
   }
   const sorted = [...channels.values()].sort((a, b) => a.name.localeCompare(b.name));
   return { videos, page: 1, pages: 1, total: videos.length, channels: sorted };
