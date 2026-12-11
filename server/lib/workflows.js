@@ -77,7 +77,7 @@ async function resolveUrl(url) {
     if (execution.status !== "success") {
       const message = execution.error?.message;
       console.error(`workflow "${workflow.name}" failed for ${url}: ${message}`);
-      // A timeout or host error gets "try again" rather than the original page, which would fail the same way.
+      // A timeout, block or host error gets "try again" rather than the original page, which would fail the same way.
       const temporary = Boolean(execution.error?.temporary);
       if (settings.onError === "original" && !temporary) return unchanged;
       throw Object.assign(new Error(`Workflow "${workflow.name}" failed: ${message}`), { temporary });

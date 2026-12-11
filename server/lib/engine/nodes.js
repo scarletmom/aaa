@@ -281,7 +281,7 @@ async function sendRequest(params) {
   if (params.failOnError && !res.ok && !(isRedirect && params.redirect === "manual")) {
     const error = new Error(`HTTP ${res.status} from ${target.host}: ${text.slice(0, 200)}`);
     error.output = output;
-    error.temporary = res.status >= 500 || res.status === 429;
+    error.temporary = res.status >= 500 || res.status === 429 || res.status === 403;
     throw error;
   }
   return output;
