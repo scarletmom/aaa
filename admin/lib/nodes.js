@@ -195,10 +195,23 @@ const http = {
     const maxAttempts = Math.min(Math.max(Number(params.maxAttempts) || 20, 1), 500);
     const intervalMs = Math.min(Math.max(Number(params.intervalMs) || 0, 0), 10 * 60 * 1000);
     for (let attempt = 1; ; attempt += 1) {
-      const output = { ...(await sendRequest(current)), attempts: attempt };
-      const rows = ctx.resolve(params.until, { $response: output, $attempt: attempt });
-      if (conditions.matches(rows, "all")) return output;
-      ctx.logs.push(`Try ${attempt}: not done yet`);
+      let output;
+      let statusError = null;
+      try {
+        output = { ...(await sendRequest(current)), attempts: attempt };
+      } catch (error) {
+        // An error status is just another "not done yet" until the tries run out; other failures stop at once.
+        if (!error.output) throw error;
+        statusError = error;
+        output = { ...error.output, attempts: attempt };
+      }
+      if (!statusError && conditions.matches(ctx.resolve(params.until, { $response: output, $attempt: attempt }), "all")) return output;
+      ctx.logs.push(`Try ${attempt}: ${statusError ? statusError.message.slice(0, 120) : "not done yet"}`);
+      if (attempt >= maxAttempts && statusError) {
+        statusError.message = `Still HTTP ${output.status} after ${attempt} tries`;
+        statusError.output = output;
+        throw statusError;
+      }
       if (attempt >= maxAttempts) {
         const error = new Error(`"Stop when" still wasn't met after ${attempt} tries`);
         error.output = output;
