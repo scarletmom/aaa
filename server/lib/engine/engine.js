@@ -11,6 +11,7 @@ class NodeError extends Error {
     super(cause.message);
     this.nodeId = node.id;
     this.nodeName = node.name;
+    this.temporary = Boolean(cause.temporary);
   }
 }
 
@@ -219,7 +220,7 @@ async function runWorkflow(workflow, input, { mode = "manual", pollLimitMs } = {
     execution.status = "success";
   } catch (err) {
     execution.status = "error";
-    execution.error = { message: err.message, nodeId: err.nodeId || null, nodeName: err.nodeName || null };
+    execution.error = { message: err.message, nodeId: err.nodeId || null, nodeName: err.nodeName || null, temporary: Boolean(err.temporary) };
   }
 
   execution.durationMs = Date.now() - started;

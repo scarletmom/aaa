@@ -121,7 +121,10 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (err) {
-    throw new Error(err.name === "AbortError" ? `Request timed out after ${timeoutMs} ms` : err.cause?.message || err.message);
+    const error = new Error(err.name === "AbortError" ? `Request timed out after ${timeoutMs} ms` : err.cause?.message || err.message);
+    // The host didn't answer in time or at all, so the same request may well work a moment later.
+    error.temporary = true;
+    throw error;
   } finally {
     clearTimeout(timer);
   }

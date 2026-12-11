@@ -23,7 +23,8 @@
   const DOUBLE_TAP_MS = 300;
   const VOLUME_KEY = 'ledger-player-volume';
   const POSITION_KEY = 'ledger-player-pos:';
-  const ENDPOINT_TIMEOUT_MS = 15000;
+  // Longer than a delivery workflow may poll (15 s) plus its last request, so a slow answer still arrives.
+  const ENDPOINT_TIMEOUT_MS = 30000;
   const UP_NEXT_S = 8;
   const MAX_RELATED = 24;
   const MAX_EPISODES = 300;
@@ -680,13 +681,14 @@
     try {
       response = await fetch(endpoint, { headers: { Accept: 'application/json', ...headers }, credentials: 'omit', signal: controller.signal });
     } catch (error) {
-      throw new Error(error.name === 'AbortError'
-        ? 'The endpoint took too long to respond.'
-        : 'The endpoint couldn’t be reached. It may be offline, or it may not allow requests from this site (CORS).');
+      if (error.name === 'AbortError') throw Object.assign(new Error('The endpoint took too long to respond.'), { retry: true });
+      throw new Error('The endpoint couldn’t be reached. It may be offline, or it may not allow requests from this site (CORS).');
     } finally {
       clearTimeout(timer);
     }
-    if (!response.ok) throw new Error(`The endpoint returned an error (HTTP ${response.status}).`);
+    if (!response.ok) {
+      throw Object.assign(new Error(`The endpoint returned an error (HTTP ${response.status}).`), { retry: response.status >= 500 });
+    }
     try {
       return await response.json();
     } catch {
@@ -790,6 +792,30 @@
         </article>
         ${guideSidebar(config, esc)}
       </div>`;
+  }
+
+  // A timeout or server error: the same link usually works a moment later.
+  function retryView() {
+    return `
+      <section class="player-hero">
+        <div class="player-frame player-frame--empty">
+          <div class="player-start player-retry" role="alert">
+            <p>The video didn’t load. Refresh to try again.</p>
+            <button class="btn btn--solid" type="button" data-refresh>Refresh</button>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function mountRetry(main) {
+    main.querySelector('[data-refresh]')?.addEventListener('click', () => {
+      // Embedded, the page around the player hands out a fresh play link; it throws if that page is on another site.
+      try {
+        window.top.location.reload();
+      } catch {
+        location.reload();
+      }
+    });
   }
 
   const linkify = (html) => html.replace(
@@ -2462,6 +2488,7 @@
         selectEpisode(meta, request);
         await resolveSource(meta);
       } catch (error) {
+        if (error.retry) return page(retryView(), 'Player', mountRetry);
         return fail(error.message);
       }
       if (!meta.sources.length && !meta.embed && meta.external) {

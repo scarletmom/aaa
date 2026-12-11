@@ -77,8 +77,10 @@ async function resolveUrl(url) {
     if (execution.status !== "success") {
       const message = execution.error?.message;
       console.error(`workflow "${workflow.name}" failed for ${url}: ${message}`);
-      if (settings.onError === "original") return unchanged;
-      throw new Error(`Workflow "${workflow.name}" failed: ${message}`);
+      // A timeout or host error gets "try again" rather than the original page, which would fail the same way.
+      const temporary = Boolean(execution.error?.temporary);
+      if (settings.onError === "original" && !temporary) return unchanged;
+      throw Object.assign(new Error(`Workflow "${workflow.name}" failed: ${message}`), { temporary });
     }
     const response = execution.response;
     if (response.mode === "redirect") return { ...unchanged, url: response.url || url };

@@ -852,6 +852,8 @@ a.kicker:hover { text-decoration: underline; text-underline-offset: 3px; }
   letter-spacing: -0.015em;
 }
 .player-start > p { margin-top: 12px; font-size: 17px; color: #b9b8b3; }
+.player-retry > p { margin: 0 0 18px; color: #f2f1ed; }
+.is-embed .player-frame--empty { min-height: 0; padding: 16px; }
 .player-start .player-notice {
   margin: 18px auto 0;
   padding: 10px 14px;

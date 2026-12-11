@@ -645,6 +645,8 @@ app.get(
   })
 );
 
+const TRY_AGAIN = "The video didn't load. Refresh to try again.";
+
 // Step 4: the news player's endpoint. Only here is the real URL read and resolved.
 app.get(
   "/api/play",
@@ -659,6 +661,7 @@ app.get(
       media = await playable(video);
     } catch (err) {
       console.error(`play ${video.tag}: ${err.message}`);
+      if (err.temporary) return res.status(503).json({ error: TRY_AGAIN, retry: true });
       return res.status(502).json({ error: "The video host did not respond. Please try again in a moment." });
     }
 
@@ -732,6 +735,7 @@ app.post(
       res.json({ url: media.embed || media.source });
     } catch (err) {
       console.error(`app claim ${tag}: ${err.message}`);
+      if (err.temporary) return res.status(503).json({ error: TRY_AGAIN, retry: true });
       res.status(502).json({ error: "The video host did not respond. Please try again in a moment." });
     }
   })

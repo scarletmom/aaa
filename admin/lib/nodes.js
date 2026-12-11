@@ -212,7 +212,7 @@ const http = {
       const outOfTime = Date.now() + intervalMs > deadline;
       if (attempt >= maxAttempts || outOfTime) {
         const why = outOfTime && attempt < maxAttempts ? ` (delivery workflows poll for at most ${ctx.pollLimitMs / 1000} s)` : "";
-        const error = statusError || new Error();
+        const error = statusError || Object.assign(new Error(), { temporary: true });
         error.message = statusError ? `Still HTTP ${output.status} after ${attempt} tries${why}` : `"Stop when" still wasn't met after ${attempt} tries${why}`;
         error.output = output;
         throw error;
@@ -297,6 +297,7 @@ async function sendRequest(params) {
   if (params.failOnError && !res.ok && !(isRedirect && params.redirect === "manual")) {
     const error = new Error(`HTTP ${res.status} from ${target.host}: ${text.slice(0, 200)}`);
     error.output = output;
+    error.temporary = res.status >= 500 || res.status === 429;
     throw error;
   }
   return output;
