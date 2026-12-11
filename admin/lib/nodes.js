@@ -887,7 +887,8 @@ function encodeImage(buffer, { width, height, format, quality }) {
 const post = {
   pipelineOnly: true,
   label: "Create Post",
-  description: "Adds a post to the website's Content, with the same checks as the Content form. Output is the new post.",
+  description:
+    "Adds a post to the website's Content, with the same checks as the Content form. A Real URL already in Content isn't added again: the output is that post, with duplicate: true. Otherwise the output is the new post.",
   color: "#10b981",
   icon: "POST",
   subtitle: "{title}",
@@ -907,14 +908,22 @@ const post = {
     },
     { name: "category", label: "Categories (names or ids, separated by | or ,)", type: "string", default: "", placeholder: "A new name creates the category" },
     { name: "duration", label: "Video length", type: "string", default: "", placeholder: "Blank reads it from the .m3u8" },
-    { name: "postTag", label: "Post tag", type: "string", default: "", placeholder: "Built from the title" },
+    { name: "postTag", label: "Post tag", type: "string", default: "", placeholder: "Built from the title", help: "A tag already in use gets -1, -2 … added to the end." },
   ],
-  async execute(params) {
+  async execute(params, ctx) {
     // Loaded here because the site modules reach back into the workflow engine.
     const db = require("./site/db");
     const { createPost, InputError, siteUrl } = require("./site/inputs");
     if (!db.configured) throw new Error("The website database is not configured, so posts can't be created");
     const text = (value) => (value == null ? "" : String(value));
+    const posts = require("./site/posts");
+    const viewUrlOf = (postTag) => (siteUrl() ? `${siteUrl()}/r/${encodeURIComponent(postTag)}` : "");
+    // Checked before the thumbnail upload and new categories, so a duplicate changes nothing.
+    const existingTag = await posts.tagWithRealUrl(text(params.realUrl).trim());
+    if (existingTag) {
+      ctx.logs.push(`Not created: post “${existingTag}” already has this Real URL.`);
+      return { ...(await posts.get(existingTag)), duplicate: true, viewUrl: viewUrlOf(existingTag) };
+    }
     let thumbnail = text(params.thumbnail).trim();
     if (params.uploadThumbnail && thumbnail) {
       const { uploadThumbnail } = require("./site/thumbnailUploads");
@@ -933,8 +942,8 @@ const post = {
         categoryIds: await require("./site/categories").idsFromTextCreating(params.category),
         duration: text(params.duration),
         postTag: text(params.postTag),
-      });
-      return { ...created, viewUrl: siteUrl() ? `${siteUrl()}/r/${encodeURIComponent(created.postTag)}` : "" };
+      }, { renameTakenTag: true });
+      return { ...created, duplicate: false, viewUrl: viewUrlOf(created.postTag) };
     } catch (err) {
       if (err instanceof InputError) throw new Error(Object.entries(err.errors).map(([field, message]) => `${field}: ${message}`).join("; "));
       throw err;

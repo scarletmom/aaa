@@ -181,16 +181,25 @@ async function exists(postTag) {
   return rows.length > 0;
 }
 
-// Slug of the title, with -2, -3 ... appended until the tag is free.
-async function uniqueTag(source) {
-  const root = slugify(source);
-  if (!root) return "";
+// `root` itself when free, else root-first, root-(first + 1) ... until one is.
+async function freeTag(root, first = 2) {
   let candidate = root;
-  for (let counter = 2; await exists(candidate); counter += 1) {
+  for (let counter = first; await exists(candidate); counter += 1) {
     const suffix = `-${counter}`;
     candidate = root.slice(0, 64 - suffix.length) + suffix;
   }
   return candidate;
+}
+
+// Slug of the title, with -2, -3 ... (or from `first`) appended until the tag is free.
+async function uniqueTag(source, first = 2) {
+  const root = slugify(source);
+  return root ? freeTag(root, first) : "";
+}
+
+async function tagWithRealUrl(realUrl) {
+  const [rows] = await getPool().query("SELECT post_tag FROM resources WHERE real_url = ? LIMIT 1", [realUrl]);
+  return rows[0]?.post_tag || null;
 }
 
 // New posts go above everything else, matching link-gate's admin.
@@ -339,6 +348,8 @@ module.exports = {
   get,
   exists,
   uniqueTag,
+  freeTag,
+  tagWithRealUrl,
   create,
   update,
   takenTagsAndUrls,

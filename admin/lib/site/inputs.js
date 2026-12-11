@@ -82,11 +82,15 @@ async function checkCategory(values, errors) {
 }
 
 // Shared by the Content form and the Create Post workflow step, so both apply the same rules.
-async function createPost(body) {
+// With `renameTakenTag`, a taken tag gets -1, -2 ... appended instead of being an error.
+async function createPost(body, { renameTakenTag = false } = {}) {
   const { values, errors } = postInput(body, { isEdit: false });
-  if (!values.postTag && values.title) values.postTag = await posts.uniqueTag(values.title);
+  if (!values.postTag && values.title) values.postTag = await posts.uniqueTag(values.title, renameTakenTag ? 1 : 2);
   if (!errors.postTag && !values.postTag) errors.postTag = "Add a post tag, or a title to build one from.";
-  if (!errors.postTag && values.postTag && (await posts.exists(values.postTag))) errors.postTag = "That tag is already in use.";
+  if (!errors.postTag && values.postTag && (await posts.exists(values.postTag))) {
+    if (renameTakenTag) values.postTag = await posts.freeTag(values.postTag, 1);
+    else errors.postTag = "That tag is already in use.";
+  }
   await checkCategory(values, errors);
   await checkPreview(values, errors, values.postTag);
   checked(values, errors);
