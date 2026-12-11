@@ -70,6 +70,7 @@ function fromRow(row) {
     slug: row.slug,
     active: Boolean(row.is_active),
     usage: definition.usage,
+    menu: Boolean(definition.menu),
     nodes: definition.nodes || [],
     connections: definition.connections || [],
     createdAt: new Date(row.created_at).toISOString(),
@@ -94,7 +95,7 @@ const dbBackend = {
     return loaded;
   },
   async write(workflow) {
-    const definition = JSON.stringify({ nodes: workflow.nodes, connections: workflow.connections, usage: workflow.usage });
+    const definition = JSON.stringify({ nodes: workflow.nodes, connections: workflow.connections, usage: workflow.usage, menu: workflow.menu });
     await db.getPool().query(
       `INSERT INTO workflows (id, name, slug, is_active, definition, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE name = VALUES(name), slug = VALUES(slug), is_active = VALUES(is_active),
@@ -154,6 +155,7 @@ async function save(input, id = crypto.randomBytes(6).toString("hex")) {
     slug: uniqueSlug(input.slug || input.name, id),
     active: Boolean(input.active),
     usage: usageOf(input),
+    menu: Boolean(input.menu),
     nodes: Array.isArray(input.nodes) ? input.nodes : [],
     connections: Array.isArray(input.connections) ? input.connections : [],
     createdAt: existing?.createdAt || new Date().toISOString(),

@@ -653,7 +653,13 @@ function WorkflowEditor({ id }) {
           )}
           <div className="spacer" />
           {dirty && <span className="unsaved">Unsaved changes</span>}
-          <UsagePicker usage={usageOf(meta)} onChange={(usage) => setMeta({ usage })} blockers={deliveryBlockers(nodes, types)} />
+          <UsagePicker
+            usage={usageOf(meta)}
+            onChange={(usage) => setMeta({ usage })}
+            blockers={deliveryBlockers(nodes, types)}
+            tool={Boolean(meta.menu)}
+            onToolChange={(menu) => setMeta({ menu })}
+          />
           <Tip label={meta.active ? "Answering /hook and /resolve" : "Not answering requests"}>
             <span>
               <Switch checked={Boolean(meta.active)} onChange={(active) => setMeta({ active })} label="Active" />

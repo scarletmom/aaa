@@ -3,10 +3,9 @@ import { ChevronDown } from "lucide-react";
 import { USAGES } from "../lib/workflow.js";
 import { Button, Checkbox } from "../ui/controls.jsx";
 
-export function UsagePicker({ usage, onChange, blockers }) {
-  const label = USAGES.filter((option) => usage.includes(option.value))
-    .map((option) => option.label)
-    .join(" + ");
+export function UsagePicker({ usage, onChange, blockers, tool, onToolChange }) {
+  const pipelineOnly = usage.length === 1 && usage[0] === "pipeline";
+  const label = [...USAGES.filter((option) => usage.includes(option.value)).map((option) => option.label), ...(tool && pipelineOnly ? ["Tools"] : [])].join(" + ");
 
   const toggle = (value, on) => {
     const next = USAGES.map((option) => option.value).filter((key) => (key === value ? on : usage.includes(key)));
@@ -35,6 +34,11 @@ export function UsagePicker({ usage, onChange, blockers }) {
               </div>
             );
           })}
+          <div className="usage-option">
+            <Checkbox checked={tool && pipelineOnly} disabled={!pipelineOnly} onChange={onToolChange} label="Show in Tools" />
+            <p className="usage-hint">Listed in the Tools menu, with a form for the Input step's fields and a preview of the output</p>
+            {!pipelineOnly && <p className="usage-blocked">Only for Pipeline-only workflows: untick Delivery first</p>}
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

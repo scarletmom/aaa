@@ -25,4 +25,7 @@ function deliveryProblems(workflow) {
   return problems;
 }
 
-module.exports = { USAGES, usageOf, usedFor, deliveryProblems };
+// Only a Pipeline-only workflow can be a Tool: run from the dashboard's Tools menu with a form for its input fields.
+const isTool = (workflow) => Boolean(workflow?.menu) && usedFor(workflow, "pipeline") && !usedFor(workflow, "delivery");
+
+module.exports = { USAGES, usageOf, usedFor, isTool, deliveryProblems };

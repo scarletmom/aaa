@@ -843,6 +843,11 @@
   color: var(--accent);
 }
 
+.usage-chip.is-tool {
+  background: rgb(var(--ink) / 0.06);
+  color: var(--text-2);
+}
+
 .usage-trigger {
   gap: 6px;
 }

@@ -19,6 +19,8 @@ import { applyTheme } from "./lib/theme.js";
 import { TipProvider } from "./ui/controls.jsx";
 import { FeedbackProvider } from "./ui/overlays.jsx";
 import Workflows from "./pages/Workflows.jsx";
+import Tools from "./pages/Tools.jsx";
+import ToolRun from "./pages/ToolRun.jsx";
 import Content from "./pages/Content.jsx";
 import Variables from "./pages/Variables.jsx";
 import ReelToPost from "./pages/ReelToPost.jsx";
@@ -63,6 +65,8 @@ const router = createBrowserRouter(
         <Route path="/users" element={<Users />} />
         <Route path="/visits" element={<Visits />} />
         <Route path="/workflows" element={<Workflows />} />
+        <Route path="/tools" element={<Tools />} />
+        <Route path="/tools/:id" element={<ToolRun />} />
         <Route path="/variables" element={<Variables />} />
         <Route path="/workspaces" element={<Workspaces />} />
         <Route path="/settings" element={<Settings />} />

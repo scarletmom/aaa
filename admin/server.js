@@ -18,7 +18,7 @@ const { seedWorkflows } = require("./lib/seed");
 const siteRoutes = require("./lib/site/routes");
 const { run, forgetCache, resolveUrl } = require("./lib/resolver");
 const storage = require("./lib/storage");
-const { usedFor, usageOf, deliveryProblems } = require("./lib/usage");
+const { usedFor, usageOf, isTool, deliveryProblems } = require("./lib/usage");
 const { MAX_FILE_BYTES, mimeFromName } = require("./lib/files");
 const reels = require("./lib/reels");
 const terabox = require("./lib/terabox");
@@ -253,6 +253,7 @@ app.get("/api/workflows", (req, res) => {
         slug,
         active,
         usage,
+        tool: isTool(workflow),
         createdAt,
         updatedAt,
         lockedBy,
@@ -400,6 +401,46 @@ app.delete("/api/variables/:name", async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// ---- Tools: Pipeline-only workflows run from the dashboard's Tools menu ----
+
+function toolOf(workflow) {
+  const fields = (inputNode(workflow)?.params?.fields || [])
+    .map((field) => ({ key: String(field.key || "").trim(), default: field.value == null ? "" : String(field.value), required: Boolean(field.required) }))
+    .filter((field) => field.key);
+  return { id: workflow.id, name: workflow.name, fields, steps: chain(workflow).length, updatedAt: workflow.updatedAt };
+}
+
+const findTool = (id) => {
+  const workflow = store.get(id);
+  return workflow && isTool(workflow) ? workflow : null;
+};
+
+app.get("/api/tools", (req, res) => res.json(store.list().filter(isTool).map(toolOf)));
+
+app.get("/api/tools/:id", (req, res) => {
+  const workflow = findTool(req.params.id);
+  if (!workflow) return res.status(404).json({ error: "This tool doesn't exist any more, or its workflow is no longer in Tools." });
+  res.json(toolOf(workflow));
+});
+
+app.post("/api/tools/:id/run", async (req, res) => {
+  const workflow = findTool(req.params.id);
+  if (!workflow) return res.status(404).json({ error: "This tool doesn't exist any more, or its workflow is no longer in Tools." });
+  const raw = req.body?.input;
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  // The trimmed, redacted copy kept for History is what the page shows, so secrets in $env never reach it.
+  const stored = store.record(await runWorkflow(workflow, input, { mode: "tool" }));
+  const nodes = new Map(workflow.nodes.map((node) => [node.id, node]));
+  res.json({
+    executionId: stored.id,
+    status: stored.status,
+    durationMs: stored.durationMs,
+    error: stored.error ? { message: stored.error.message, node: stored.error.nodeName } : null,
+    steps: stored.order.map((nodeId) => ({ name: nodes.get(nodeId)?.name || nodeId, type: nodes.get(nodeId)?.type, status: stored.nodes[nodeId]?.status })),
+    result: stored.status === "success" ? responseValue(stored.response) : null,
+  });
 });
 
 // ---- Reel to post ----

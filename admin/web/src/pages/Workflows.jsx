@@ -37,7 +37,7 @@ const inTab = (workflow, tab) => {
   return true;
 };
 
-function UsageChips({ usage }) {
+function UsageChips({ usage, tool }) {
   return (
     <span className="usage-chips">
       {USAGES.filter((option) => usage.includes(option.value)).map((option) => (
@@ -45,6 +45,7 @@ function UsageChips({ usage }) {
           {option.label}
         </span>
       ))}
+      {tool && <span className="usage-chip is-tool">Tools</span>}
     </span>
   );
 }
@@ -265,7 +266,7 @@ export default function Workflows() {
                     )}
                   </span>
                   <span className="wf-meta">
-                    <UsageChips usage={usageOf(row)} />
+                    <UsageChips usage={usageOf(row)} tool={row.tool} />
                     <span className="wf-slug mono">/hook/{row.slug}</span>
                   </span>
                 </span>

@@ -491,7 +491,7 @@
 .tabbar {
   grid-area: tabbar;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   padding: 0 4px var(--tabbar-gap);
   border-top: 1px solid var(--line);
   background: var(--bg-deep);

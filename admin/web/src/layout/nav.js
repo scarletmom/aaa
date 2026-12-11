@@ -1,4 +1,4 @@
-import { Clapperboard, CloudDownload, Globe, KeyRound, Layers, Settings, Smartphone, SquarePlay, Tags, Users, Workflow } from "lucide-react";
+import { Clapperboard, CloudDownload, Globe, KeyRound, Layers, Settings, Smartphone, SquarePlay, Tags, Users, Workflow, Wrench } from "lucide-react";
 
 // Sidebar sections. Add an entry here, a matching route in main.jsx, and put it in a GROUPS entry for the phone tab bar.
 // `tab` is the shorter name the section gets in its group's tab strip on phones. `sidebar: false` keeps a section
@@ -12,6 +12,7 @@ export const NAV = [
   { to: "/users", label: "Users", tab: "Members", icon: Users, search: "Search name or account number" },
   { to: "/visits", label: "Visits", icon: Globe, search: "Search member, IP, city, country, ISP or page" },
   { to: "/workflows", label: "Workflows", icon: Workflow, search: "Search workflows" },
+  { to: "/tools", label: "Tools", icon: Wrench, search: "Search tools" },
   { to: "/variables", label: "Variables", icon: KeyRound, search: "Search variables", sidebar: false },
   { to: "/workspaces", label: "Workspaces", icon: Layers, sidebar: false },
   { to: "/settings", label: "Settings", icon: Settings },
@@ -24,6 +25,7 @@ export const GROUPS = [
   { key: "reels", label: "Reel to post", icon: Clapperboard, sections: ["/reels"] },
   { key: "users", label: "Users", icon: Users, sections: ["/users", "/visits"] },
   { key: "workflows", label: "Workflow", icon: Workflow, sections: ["/workflows"] },
+  { key: "tools", label: "Tools", icon: Wrench, sections: ["/tools"] },
   { key: "settings", label: "Settings", icon: Settings, sections: ["/settings"], also: ["/categories", "/variables", "/workspaces"] },
 ];
 
