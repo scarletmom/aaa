@@ -111,4 +111,26 @@ function idsFromText(text, all) {
   return { ids, unknown: "" };
 }
 
-module.exports = { list, get, memberTags, nameTaken, create, update, setPosts, remove, parseId, idsFromText };
+/** Like idsFromText, but a name that matches no category creates one. An unmatched number is still an error. */
+async function idsFromTextCreating(text) {
+  const value = String(text ?? "").trim();
+  if (!value) return [];
+  const all = await list();
+  const whole = idsFromText(value, all);
+  if (!whole.unknown) return whole.ids;
+  const byName = new Map(all.map((category) => [category.name.trim().toLowerCase(), category.id]));
+  const ids = [];
+  for (const part of value.split(/[|,]/).map((item) => item.trim()).filter(Boolean)) {
+    const name = part.slice(0, 100);
+    let id = idsFromText(part, all).ids[0] ?? byName.get(name.toLowerCase());
+    if (!id) {
+      if (/^\d+$/.test(part)) throw new Error(`No category has the id ${part}`);
+      id = await create({ name, avatar: "" });
+      byName.set(name.toLowerCase(), id);
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+module.exports = { list, get, memberTags, nameTaken, create, update, setPosts, remove, parseId, idsFromText, idsFromTextCreating };

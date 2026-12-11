@@ -884,15 +884,6 @@ function encodeImage(buffer, { width, height, format, quality }) {
   return encoded.toBuffer({ resolveWithObject: true });
 }
 
-async function categoryIdsFor(value) {
-  const text = String(value ?? "").trim();
-  if (!text) return [];
-  const categories = require("./site/categories");
-  const { ids, unknown } = categories.idsFromText(text, await categories.list());
-  if (unknown) throw new Error(`No category is named "${unknown}"`);
-  return ids;
-}
-
 const post = {
   pipelineOnly: true,
   label: "Create Post",
@@ -907,7 +898,7 @@ const post = {
     { name: "realUrlType", label: "Real URL type", type: "string", default: "{{ $json.realUrlType }}", placeholder: "player or iframe; blank is player" },
     { name: "runWorkflow", label: "Run the Delivery workflow on an Iframe URL", type: "boolean", default: false },
     { name: "thumbnail", label: "Thumbnail URL", type: "string", default: "{{ $json.thumbnail }}" },
-    { name: "category", label: "Categories (names or ids, separated by | or ,)", type: "string", default: "" },
+    { name: "category", label: "Categories (names or ids, separated by | or ,)", type: "string", default: "", placeholder: "A new name creates the category" },
     { name: "duration", label: "Video length", type: "string", default: "", placeholder: "Blank reads it from the .m3u8" },
     { name: "postTag", label: "Post tag", type: "string", default: "", placeholder: "Built from the title" },
   ],
@@ -925,7 +916,7 @@ const post = {
         realUrlType: text(params.realUrlType),
         runWorkflow: params.runWorkflow,
         thumbnail: text(params.thumbnail),
-        categoryIds: await categoryIdsFor(params.category),
+        categoryIds: await require("./site/categories").idsFromTextCreating(params.category),
         duration: text(params.duration),
         postTag: text(params.postTag),
       });
