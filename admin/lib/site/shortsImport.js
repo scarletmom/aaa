@@ -4,6 +4,9 @@ const { parseDuration } = require("./media");
 const shorts = require("./shorts");
 const { categoryLookup } = require("./postImport");
 const categories = require("./categories");
+const { createThumbnailUploads } = require("./thumbnailUploads");
+
+const thumbnailUploads = createThumbnailUploads({ name: "shorts", replaceThumbnail: shorts.replaceThumbnail });
 
 const FIELDS = ["remoteId", "title", "videoUrl", "thumbnail", "duration", "category", "createdAt"];
 const HEADER_NAMES = {
@@ -61,7 +64,7 @@ function duplicateReason(short, inFile, taken) {
  * rows whose id was already imported from that source, or whose video_url is already used, are skipped.
  * A blank duration stays blank, and thumbnails are kept as given.
  */
-async function importCsv(csv, { source = "" } = {}) {
+async function importCsv(csv, { source = "", uploadThumbnails = false } = {}) {
   const sourceName = String(source ?? "").trim();
   if (sourceName.length > MAX_SOURCE) throw new InputError({ source: `Source must be up to ${MAX_SOURCE} characters.` });
   const { rows, cell } = readCsv(csv, { fields: FIELDS, headerNames: HEADER_NAMES, required: ["title", "videoUrl"], noun: "short" });
@@ -90,7 +93,8 @@ async function importCsv(csv, { source = "" } = {}) {
   }
 
   const added = accepted.length ? await shorts.insertMany(accepted, sourceName) : 0;
-  return { added, skipped, raced: accepted.length - added, thumbnails: 0, items: accepted };
+  const thumbnails = added && uploadThumbnails ? thumbnailUploads.enqueue(accepted.map(({ videoUrl, thumbnail }) => ({ id: videoUrl, thumbnail }))) : 0;
+  return { added, skipped, raced: accepted.length - added, thumbnails, items: accepted };
 }
 
-module.exports = { importCsv };
+module.exports = { importCsv, thumbnailUploads };

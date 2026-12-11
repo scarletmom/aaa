@@ -91,4 +91,4 @@ function createQueue({ name, replaceThumbnail }) {
   return { enqueue, status };
 }
 
-module.exports = { createThumbnailUploads };
+module.exports = { createThumbnailUploads, uploadThumbnail: upload };

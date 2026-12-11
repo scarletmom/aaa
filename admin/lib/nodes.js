@@ -898,6 +898,13 @@ const post = {
     { name: "realUrlType", label: "Real URL type", type: "string", default: "{{ $json.realUrlType }}", placeholder: "player or iframe; blank is player" },
     { name: "runWorkflow", label: "Run the Delivery workflow on an Iframe URL", type: "boolean", default: false },
     { name: "thumbnail", label: "Thumbnail URL", type: "string", default: "{{ $json.thumbnail }}" },
+    {
+      name: "uploadThumbnail",
+      label: "Upload thumbnail",
+      type: "boolean",
+      default: false,
+      help: "On: runs the Upload thumbnail workflow on the image and saves the post with the uploaded URL. Off: keeps the URL as it is.",
+    },
     { name: "category", label: "Categories (names or ids, separated by | or ,)", type: "string", default: "", placeholder: "A new name creates the category" },
     { name: "duration", label: "Video length", type: "string", default: "", placeholder: "Blank reads it from the .m3u8" },
     { name: "postTag", label: "Post tag", type: "string", default: "", placeholder: "Built from the title" },
@@ -908,6 +915,13 @@ const post = {
     const { createPost, InputError, siteUrl } = require("./site/inputs");
     if (!db.configured) throw new Error("The website database is not configured, so posts can't be created");
     const text = (value) => (value == null ? "" : String(value));
+    let thumbnail = text(params.thumbnail).trim();
+    if (params.uploadThumbnail && thumbnail) {
+      const { uploadThumbnail } = require("./site/thumbnailUploads");
+      thumbnail = await uploadThumbnail(thumbnail, "create-post").catch((err) => {
+        throw new Error(`Thumbnail upload failed: ${err.message}`);
+      });
+    }
     try {
       const created = await createPost({
         title: text(params.title),
@@ -915,7 +929,7 @@ const post = {
         realUrl: text(params.realUrl),
         realUrlType: text(params.realUrlType),
         runWorkflow: params.runWorkflow,
-        thumbnail: text(params.thumbnail),
+        thumbnail,
         categoryIds: await require("./site/categories").idsFromTextCreating(params.category),
         duration: text(params.duration),
         postTag: text(params.postTag),
@@ -959,6 +973,14 @@ const csvImport = {
       show: { target: ["shorts"] },
     },
     {
+      name: "uploadThumbnails",
+      label: "Upload thumbnails",
+      type: "boolean",
+      default: false,
+      help: "On: each new short's thumbnail goes through the Upload thumbnail workflow in the background, and the short switches to the uploaded URL. Off: keeps the URLs as they are.",
+      show: { target: ["shorts"] },
+    },
+    {
       name: "columns",
       label: "Columns",
       type: "kv",
@@ -977,6 +999,7 @@ const csvImport = {
       target: params.target,
       data: params.data,
       source: params.source,
+      uploadThumbnails: params.uploadThumbnails,
       columns: params.columns,
       evaluate: (value, row) => ctx.resolve(value, { $row: row }),
       logs: ctx.logs,

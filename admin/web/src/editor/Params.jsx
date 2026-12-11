@@ -213,6 +213,7 @@ export function Params({ node, type, onParam, scope, deferredScope, onRemapPorts
         return (
           <div key={def.name} className="field field-inline">
             <Switch checked={Boolean(value)} onChange={set} label={def.label} />
+            {def.help && <span className="field-help">{def.help}</span>}
           </div>
         );
       }

@@ -178,4 +178,13 @@ async function insertMany(shorts, source) {
   return added;
 }
 
-module.exports = { list, get, create, update, setEnabled, setFree, remove, removeMany, parseId, takenRemoteIdsAndUrls, insertMany };
+// Only while the short still has the original thumbnail, so an edit made meanwhile isn't overwritten.
+async function replaceThumbnail(videoUrl, from, to) {
+  const [result] = await getPool().query(
+    "UPDATE shorts SET thumbnail = ?, updated_at = updated_at WHERE video_url = ? AND thumbnail = ?",
+    [to, videoUrl, from]
+  );
+  return result.affectedRows > 0;
+}
+
+module.exports = { list, get, create, update, setEnabled, setFree, remove, removeMany, parseId, takenRemoteIdsAndUrls, insertMany, replaceThumbnail };

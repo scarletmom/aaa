@@ -67,7 +67,7 @@ function describeSkips(skipped) {
  * `columns` rows are { key: the target's column, value: a field name or path of each item, or an expression
  * that `evaluate(value, row)` works out with $row }.
  */
-async function importRows({ target, data, source, columns, evaluate, logs }) {
+async function importRows({ target, data, source, uploadThumbnails, columns, evaluate, logs }) {
   const spec = TARGETS[target];
   if (!spec) throw new Error(`Unknown target "${target}"`);
   const mapped = (columns || [])
@@ -88,7 +88,7 @@ async function importRows({ target, data, source, columns, evaluate, logs }) {
 
   let result;
   try {
-    result = await spec.importer().importCsv(csv, { source: String(source ?? "") });
+    result = await spec.importer().importCsv(csv, { source: String(source ?? ""), uploadThumbnails: Boolean(uploadThumbnails) });
   } catch (err) {
     if (err.errors) throw new Error(Object.values(err.errors).join(" "));
     throw err;
@@ -96,6 +96,7 @@ async function importRows({ target, data, source, columns, evaluate, logs }) {
 
   const skipped = fromText ? result.skipped : result.skipped.map(({ row, reason }) => ({ item: row - 1, reason }));
   logs.push(`${spec.label}: added ${result.added}, skipped ${skipped.length}${skipped.length ? ` (${describeSkips(skipped)})` : ""}.`);
+  if (result.thumbnails) logs.push(`Uploading ${result.thumbnails} thumbnail(s) in the background; each short keeps its original link until its upload finishes.`);
   if (result.raced) logs.push(`${result.raced} row(s) were saved by someone else while importing, so they were left out.`);
   return { target, added: result.added, skipped, raced: result.raced, items: decorate(target, result.items, source) };
 }
