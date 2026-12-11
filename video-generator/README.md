@@ -43,6 +43,7 @@ Every key is optional.
 | `emphasis` | extra caption words to highlight in gold |
 | `music` | `pop` (default: four-on-the-floor, Am–G–F–E plucks) or `latin` (dembow beat, tresillo bass, marimba over Bm–G–D–A) |
 | `output` | output file name |
+| `style` | `romance`: a short cinematic cut of one clip instead (slow motion, warm grade, serif hook title, soft piano score, ending that loops into the start). Needs `hook`, `keyword`, `emphasis` and `parts` (each with a planned `end` and `shots` as `[start, end, crop_center]`), and a 4-part script: hook, value, payoff, CTA. The voiceover is optional; add it later and re-run to time the cut to it. Example: `input/tanvinegi/` |
 
 ## How it works
 

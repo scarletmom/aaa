@@ -19,10 +19,17 @@ def job_folders():
     return sorted(d for d in os.listdir(INPUT) if os.path.isdir(os.path.join(INPUT, d)) and not d.startswith("."))
 
 
+def settings(job):
+    path = os.path.join(INPUT, job, "settings.json")
+    return json.load(open(path)) if os.path.exists(path) else {}
+
+
+def style(job):
+    return settings(job).get("style")
+
+
 def output_name(job):
-    settings = os.path.join(INPUT, job, "settings.json")
-    name = json.load(open(settings)).get("output") if os.path.exists(settings) else None
-    name = name or job
+    name = settings(job).get("output") or job
     return name if name.endswith(".mp4") else name + ".mp4"
 
 
@@ -42,7 +49,8 @@ def main():
             continue
         print(f"\n=== {job} ===", flush=True)
         env = dict(os.environ, REEL_INPUT=folder)
-        if subprocess.run([sys.executable, os.path.join(ROOT, "engine", "run.py"), *flags], env=env).returncode:
+        engine = "romance.py" if style(job) == "romance" else "run.py"
+        if subprocess.run([sys.executable, os.path.join(ROOT, "engine", engine), *flags], env=env).returncode:
             failed.append(job)
     if failed:
         sys.exit(f"\nNot made: {', '.join(failed)}")
