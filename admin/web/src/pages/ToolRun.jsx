@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Check, Copy, Play, SquareArrowOutUpRight, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, FileUp, Play, SquareArrowOutUpRight, TriangleAlert, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { workflowPath } from "../lib/workflow.js";
 import { Button, Segmented, TextInput } from "../ui/controls.jsx";
@@ -9,6 +9,82 @@ import { useFeedback } from "../ui/overlays.jsx";
 import { DetailsBack } from "../layout/headerBack.jsx";
 import { DataView } from "../editor/DataView.jsx";
 import { OutputView } from "../ui/OutputView.jsx";
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ data: String(reader.result).split(",")[1] || "", mimeType: file.type || "application/octet-stream", fileName: file.name, size: file.size });
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+// An image or file field: pick, drop or paste a file, or type a URL instead.
+function FileInput({ field, value, onChange }) {
+  const { toast } = useFeedback();
+  const picker = useRef(null);
+  const isImage = field.kind === "image";
+  const chosen = value && typeof value === "object" ? value : null;
+
+  const take = async (file) => {
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) return toast(`${file.name} is over the 15 MB limit`, "error");
+    try {
+      onChange(await readFile(file));
+    } catch {
+      toast(`Couldn't read ${file.name}`, "error");
+    }
+  };
+
+  return (
+    <div
+      className="tool-file"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        take(e.dataTransfer.files?.[0]);
+      }}
+    >
+      <input ref={picker} type="file" hidden accept={isImage ? "image/*" : undefined} onChange={(e) => {
+        take(e.target.files?.[0]);
+        e.target.value = "";
+      }} />
+      {chosen ? (
+        <div className="tool-file-chosen">
+          {isImage && chosen.mimeType.startsWith("image/") && <img src={`data:${chosen.mimeType};base64,${chosen.data}`} alt="" />}
+          <span className="tool-file-name" title={chosen.fileName}>
+            {chosen.fileName}
+            <span>{(chosen.size / 1048576).toFixed(1)} MB</span>
+          </span>
+          <Button variant="ghost" size="sm" icon={X} aria-label="Remove file" onClick={() => onChange("")} />
+        </div>
+      ) : (
+        <div className="tool-file-empty">
+          <TextInput
+            id={`tool-${field.key}`}
+            mono
+            placeholder={isImage ? "Image URL, or drop / paste an image" : "File URL, or drop a file"}
+            value={value ?? ""}
+            required={field.required && !field.default}
+            onChange={(e) => onChange(e.target.value)}
+            onPaste={(e) => {
+              const file = e.clipboardData.files?.[0];
+              if (file) {
+                e.preventDefault();
+                take(file);
+              }
+            }}
+          />
+          <Button icon={FileUp} onClick={() => picker.current?.click()}>
+            Choose
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const seconds = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
@@ -152,13 +228,17 @@ export default function ToolRun() {
               ) : (
                 tool.fields.map((field) => (
                   <Field key={field.key} label={field.required ? `${field.key} *` : field.key} htmlFor={`tool-${field.key}`} hint={field.default ? `Default: ${field.default}` : undefined}>
-                    <TextInput
-                      id={`tool-${field.key}`}
-                      mono
-                      required={field.required && !field.default}
-                      value={values[field.key] ?? ""}
-                      onChange={(e) => setValues((current) => ({ ...current, [field.key]: e.target.value }))}
-                    />
+                    {field.kind === "image" || field.kind === "file" ? (
+                      <FileInput field={field} value={values[field.key]} onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))} />
+                    ) : (
+                      <TextInput
+                        id={`tool-${field.key}`}
+                        mono
+                        required={field.required && !field.default}
+                        value={values[field.key] ?? ""}
+                        onChange={(e) => setValues((current) => ({ ...current, [field.key]: e.target.value }))}
+                      />
+                    )}
                   </Field>
                 ))
               )}

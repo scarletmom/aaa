@@ -70,6 +70,11 @@ const input = {
       keyLabel: "Field",
       valueLabel: "Default",
       required: true,
+      kinds: [
+        { value: "text", label: "Text" },
+        { value: "image", label: "Image" },
+        { value: "file", label: "File" },
+      ],
       default: [{ key: "url", value: "", required: true }],
     },
     { name: "urlField", label: "URL field", type: "string", default: "url" },

@@ -42,21 +42,24 @@ export function ExprField({ value, onChange, scope, multiline, placeholder, labe
 function KvEditor({ def, rows, onChange, plain, scope }) {
   const update = (index, patch) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const withRequired = Boolean(def.required);
+  const rowClass = `kv-row${withRequired ? " has-req" : ""}${def.kinds ? " has-kind" : ""}`;
   return (
     <div className="kv">
       {rows.length > 0 && (
-        <div className={`kv-row kv-head${withRequired ? " has-req" : ""}`}>
+        <div className={`${rowClass} kv-head`}>
           <span>{def.keyLabel || "Name"}</span>
+          {def.kinds && <span>Type</span>}
           <span>{def.valueLabel || "Value"}</span>
           {withRequired && <span>Required</span>}
           <span />
         </div>
       )}
       {rows.map((row, index) => (
-        <div key={index} className={`kv-row${withRequired ? " has-req" : ""}`}>
+        <div key={index} className={rowClass}>
           <TextInput mono placeholder="name" value={row.key ?? ""} onChange={(e) => update(index, { key: e.target.value })} />
+          {def.kinds && <Select value={row.kind || "text"} onChange={(kind) => update(index, { kind })} options={def.kinds} aria-label="Field type" />}
           {plain ? (
-            <TextInput mono placeholder="No default" value={row.value ?? ""} onChange={(e) => update(index, { value: e.target.value })} />
+            <TextInput mono placeholder={row.kind === "image" || row.kind === "file" ? "No default (or a URL)" : "No default"} value={row.value ?? ""} onChange={(e) => update(index, { value: e.target.value })} />
           ) : (
             <ExprField value={row.value ?? ""} scope={scope} onChange={(value) => update(index, { value })} />
           )}

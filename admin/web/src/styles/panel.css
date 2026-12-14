@@ -434,6 +434,10 @@
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) 56px 28px;
 }
 
+.kv-row.has-req.has-kind {
+  grid-template-columns: minmax(0, 0.8fr) 88px minmax(0, 1fr) 56px 28px;
+}
+
 .kv-row > .btn {
   margin-top: 4px;
 }

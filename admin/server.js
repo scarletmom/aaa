@@ -56,8 +56,8 @@ const SESSION_KEY = crypto
 
 const app = express();
 app.disable("x-powered-by");
-// Room for an image sent as base64, up to the 15 MB file limit.
-app.use(express.json({ limit: "25mb" }));
+// Room for a tool run's image fields sent as base64, each up to the 15 MB file limit.
+app.use(express.json({ limit: "80mb" }));
 app.use(express.urlencoded({ extended: false }));
 
 function safeEqual(a, b) {
@@ -407,7 +407,12 @@ app.delete("/api/variables/:name", async (req, res, next) => {
 
 function toolOf(workflow) {
   const fields = (inputNode(workflow)?.params?.fields || [])
-    .map((field) => ({ key: String(field.key || "").trim(), default: field.value == null ? "" : String(field.value), required: Boolean(field.required) }))
+    .map((field) => ({
+      key: String(field.key || "").trim(),
+      kind: ["image", "file"].includes(field.kind) ? field.kind : "text",
+      default: field.value == null ? "" : String(field.value),
+      required: Boolean(field.required),
+    }))
     .filter((field) => field.key);
   return { id: workflow.id, name: workflow.name, fields, steps: chain(workflow).length, updatedAt: workflow.updatedAt };
 }
