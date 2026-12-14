@@ -435,8 +435,8 @@ app.post("/api/tools/:id/run", async (req, res) => {
   if (!workflow) return res.status(404).json({ error: "This tool doesn't exist any more, or its workflow is no longer in Tools." });
   const raw = req.body?.input;
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  // The trimmed, redacted copy kept for History is what the page shows, so secrets in $env never reach it.
-  const stored = store.record(await runWorkflow(workflow, input, { mode: "tool" }));
+  const execution = await runWorkflow(workflow, input, { mode: "tool" });
+  const stored = store.record(execution);
   const nodes = new Map(workflow.nodes.map((node) => [node.id, node]));
   res.json({
     executionId: stored.id,
@@ -444,7 +444,8 @@ app.post("/api/tools/:id/run", async (req, res) => {
     durationMs: stored.durationMs,
     error: stored.error ? { message: stored.error.message, node: stored.error.nodeName } : null,
     steps: stored.order.map((nodeId) => ({ name: nodes.get(nodeId)?.name || nodeId, type: nodes.get(nodeId)?.type, status: stored.nodes[nodeId]?.status })),
-    result: stored.status === "success" ? responseValue(stored.response) : null,
+    // Redacted but not trimmed like History's copy, so long values such as a base64 image arrive whole.
+    result: stored.status === "success" ? responseValue(variables.redact(execution).response) : null,
   });
 });
 

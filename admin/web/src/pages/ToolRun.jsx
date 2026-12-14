@@ -56,7 +56,7 @@ function FileInput({ field, value, onChange }) {
           {isImage && chosen.mimeType.startsWith("image/") && <img src={`data:${chosen.mimeType};base64,${chosen.data}`} alt="" />}
           <span className="tool-file-name" title={chosen.fileName}>
             {chosen.fileName}
-            <span>{(chosen.size / 1048576).toFixed(1)} MB</span>
+            <span>{chosen.size < 1048576 ? `${Math.max(1, Math.round(chosen.size / 1024))} KB` : `${(chosen.size / 1048576).toFixed(1)} MB`}</span>
           </span>
           <Button variant="ghost" size="sm" icon={X} aria-label="Remove file" onClick={() => onChange("")} />
         </div>
