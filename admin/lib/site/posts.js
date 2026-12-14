@@ -311,13 +311,31 @@ async function setAccessLevel(postTag, accessLevel) {
   return result.affectedRows > 0;
 }
 
-async function move(postTag, direction) {
-  const tags = (await list()).map((post) => post.postTag);
-  const from = tags.indexOf(postTag);
-  const to = direction === "up" ? from - 1 : from + 1;
-  if (from === -1 || to < 0 || to >= tags.length) return false;
+const isProPost = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && post.categories.some((category) => category.isPro));
 
-  [tags[from], tags[to]] = [tags[to], tags[from]];
+// Free version tag → the Pro post's tag, paired as the sites pair them (admin/web's freeVersionOwners does the same).
+function freeVersionOwners(posts) {
+  const tags = new Set(posts.map((post) => post.postTag));
+  const owners = new Map();
+  for (const post of posts) {
+    if (isProPost(post) && post.previewTag && post.previewTag !== post.postTag && tags.has(post.previewTag)) owners.set(post.previewTag, post.postTag);
+  }
+  for (const [freeTag, proTag] of owners) if (owners.has(proTag)) owners.delete(freeTag);
+  return owners;
+}
+
+// A Pro post and its free version move as one and stay next to each other, as the admin lists them.
+async function move(postTag, direction) {
+  const posts = await list();
+  const owners = freeVersionOwners(posts);
+  const freeOf = new Map([...owners].map(([freeTag, proTag]) => [proTag, freeTag]));
+  const heads = posts.map((post) => post.postTag).filter((tag) => !owners.has(tag));
+  const from = heads.indexOf(postTag);
+  const to = direction === "up" ? from - 1 : from + 1;
+  if (from === -1 || to < 0 || to >= heads.length) return false;
+
+  [heads[from], heads[to]] = [heads[to], heads[from]];
+  const tags = heads.flatMap((tag) => (freeOf.has(tag) ? [tag, freeOf.get(tag)] : [tag]));
   await transaction(async (connection) => {
     for (let i = 0; i < tags.length; i += 1) {
       await connection.query("UPDATE resources SET sort_order = ? WHERE post_tag = ?", [i + 1, tags[i]]);

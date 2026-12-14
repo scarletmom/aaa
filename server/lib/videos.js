@@ -117,7 +117,7 @@ function toVideo(row, links = []) {
 /**
  * Works out who may play each video. A Pro video (set on the post, or by a Pro category unless the post is set Free)
  * may name a free version: that one is always free, is left out of the lists (the Pro video's card stands for both),
- * and is what a viewer without Pro plays instead.
+ * and is what a viewer without Pro plays instead. Both show the pair's views added together; the admin keeps each count.
  */
 function withAccess(videos) {
   const byTag = new Map(videos.map((video) => [video.tag, video]));
@@ -131,8 +131,10 @@ function withAccess(videos) {
     const pro = !full && ownPro(video);
     // Two Pro videos may name the same free version; it belongs to one of them.
     const free = pro && fullOf.get(video.previewTag) === video ? byTag.get(video.previewTag) : null;
+    const partner = free || full;
     return {
       ...video,
+      views: video.views + (partner?.views || 0),
       pro,
       freeVersion: free ? { tag: free.tag, title: free.title, durationSeconds: free.durationSeconds } : null,
       fullVersion: full ? { tag: full.tag } : null,

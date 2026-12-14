@@ -38,6 +38,20 @@ export const categoriesOf = (post) => post.categories ?? (post.category ? [post.
 /** Whether only Member Pro can play a post: set on the post, or by any Pro category unless the post is set Free. */
 export const postIsPro = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && categoriesOf(post).some((c) => c.isPro));
 
+/**
+ * Each free version's tag with the Pro post it stands in for, paired as the sites pair them: when two Pro posts name the
+ * same free version the later one keeps it, and a post that is itself a free version has none.
+ */
+export function freeVersionOwners(posts) {
+  const tags = new Set(posts.map((post) => post.postTag));
+  const owners = new Map();
+  for (const post of posts) {
+    if (postIsPro(post) && post.previewTag && post.previewTag !== post.postTag && tags.has(post.previewTag)) owners.set(post.previewTag, post);
+  }
+  for (const [freeTag, pro] of owners) if (owners.has(pro.postTag)) owners.delete(freeTag);
+  return owners;
+}
+
 export function Thumb({ src, duration, show = true, size = "md" }) {
   const [failed, setFailed] = useState(false);
   // Terabox videos store their length as text ("04:23"); everything else counts seconds.

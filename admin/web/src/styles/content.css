@@ -1562,3 +1562,64 @@
   font-size: 14px;
   font-weight: 500;
 }
+
+/* ---- a Pro post and its free version ---- */
+
+.post-row.is-free-version {
+  border-top-style: dashed;
+}
+
+.post-thumb {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.post-thumb-btn {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+}
+
+/* A line from under the Pro thumbnail to under the free one, crossing the border between the rows. */
+.post-row.has-free-version .post-thumb::after,
+.post-row.is-free-version .post-thumb::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  background: var(--line-strong);
+  transform: translateX(-50%);
+}
+
+.post-row.has-free-version .post-thumb::after {
+  top: 0;
+  bottom: -12px;
+}
+
+.post-row.is-free-version .post-thumb::before {
+  top: -12px;
+  bottom: 0;
+}
+
+.post-bond {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  cursor: default;
+}
