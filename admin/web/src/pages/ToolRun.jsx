@@ -8,6 +8,7 @@ import { Field } from "../ui/form.jsx";
 import { useFeedback } from "../ui/overlays.jsx";
 import { DetailsBack } from "../layout/headerBack.jsx";
 import { DataView } from "../editor/DataView.jsx";
+import { OutputView } from "../ui/OutputView.jsx";
 
 const seconds = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
@@ -26,7 +27,7 @@ function Steps({ steps }) {
 
 function Output({ run, running }) {
   const { toast } = useFeedback();
-  const [mode, setMode] = useState("tree");
+  const [mode, setMode] = useState("view");
 
   const copy = async () => {
     try {
@@ -43,7 +44,7 @@ function Output({ run, running }) {
         <h2>Output</h2>
         {run?.result && (
           <div className="tool-output-actions">
-            <Segmented value={mode} onChange={setMode} options={[{ value: "tree", label: "Tree" }, { value: "json", label: "JSON" }]} />
+            <Segmented value={mode} onChange={setMode} options={[{ value: "view", label: "View" }, { value: "tree", label: "Tree" }, { value: "json", label: "JSON" }]} />
             <Button variant="ghost" size="sm" icon={Copy} aria-label="Copy output as JSON" onClick={copy} />
           </div>
         )}
@@ -51,7 +52,13 @@ function Output({ run, running }) {
       {running ? (
         <p className="tool-placeholder">Running…</p>
       ) : !run ? (
-        <p className="tool-placeholder">Fill in the input and press Run. What the workflow returns shows here.</p>
+        <div className="tool-placeholder">
+          <p>Fill in the input and press Run. What the workflow returns shows here.</p>
+          <p>
+            Start a returned key with <code>button_</code>, <code>url_</code> or <code>image_</code> to show it as a button, a link or an image: <code>button_download</code>, <code>url_telegram</code>,{" "}
+            <code>image_cover</code>. Other keys show as text.
+          </p>
+        </div>
       ) : (
         <>
           <p className={`tool-status is-${run.status}`}>
@@ -64,8 +71,8 @@ function Output({ run, running }) {
               <span>{run.error.message}</span>
             </div>
           ) : (
-            <div className="tool-data">
-              <DataView value={run.result} basePath="$json" mode={mode} />
+            <div className={mode === "view" ? "tool-data is-view" : "tool-data"}>
+              {mode === "view" ? <OutputView value={run.result} /> : <DataView value={run.result} basePath="$json" mode={mode} />}
             </div>
           )}
         </>
