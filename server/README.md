@@ -353,6 +353,7 @@ price. The blogsite shows the same plans from `GET /api/pro/plans`, so a price c
 Adaptive pricing may charge the buyer in their own currency; the USD settlement amount is what's logged.
 The API key needs Checkout Sessions: Write and Payments: Read.
 
-For production, add the webhook URL in the Dodo dashboard and subscribe it to `payment.succeeded`. A `dodo_test_` key uses
+For production, add the webhook URL in the Dodo dashboard and subscribe it to `payment.succeeded`. The admin can take it
+instead, at `<admin address>/pro/webhook` (see its README); point Dodo at one of the two. A `dodo_test_` key uses
 test.dodopayments.com; a `dodo_live_` key uses live.dodopayments.com.
 

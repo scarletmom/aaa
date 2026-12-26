@@ -25,6 +25,7 @@ const terabox = require("./lib/terabox");
 const photoSearch = require("./lib/photoSearch");
 const reelDrafts = require("./lib/reelDrafts");
 const siteDb = require("./lib/site/db");
+const payments = require("./lib/site/payments");
 const thumbnailSizes = require("./lib/site/thumbnailSizes");
 const variables = require("./lib/variables");
 const context = require("./lib/context");
@@ -60,6 +61,8 @@ const SESSION_KEY = crypto
 
 const app = express();
 app.disable("x-powered-by");
+// Dodo signs the raw body, so this path is read before the JSON parser below can.
+app.use(["/pro/webhook", "/ws/:workspace/pro/webhook"], express.raw({ type: "*/*", limit: "256kb" }));
 // Room for a tool run's image fields sent as base64, each up to the 15 MB file limit.
 app.use(express.json({ limit: "80mb" }));
 app.use(express.urlencoded({ extended: false }));
@@ -789,7 +792,7 @@ async function requestInput(req) {
   };
 }
 
-// /hook, /run, /resolve and /media answer for the default workspace at the root and for another at /ws/<id>/….
+// /hook, /run, /resolve, /pro/webhook and /media answer for the default workspace at the root and for another at /ws/<id>/….
 const publicRoutes = express.Router();
 
 publicRoutes.all("/hook/:slug", requireToken, async (req, res) => {
@@ -855,6 +858,21 @@ publicRoutes.all("/resolve", requireToken, async (req, res) => {
       .status(502)
       .json({ matched, workflow, executionId, error, node });
   res.json(result);
+});
+
+// Dodo's payment webhook, signed with DODO_WEBHOOK_SECRET.
+publicRoutes.post("/pro/webhook", async (req, res) => {
+  if (!payments.configured()) return res.status(503).json({ error: "Set DODO_API_KEY and DODO_WEBHOOK_SECRET first" });
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+  if (!payments.verifyWebhook(req.headers, raw)) return res.sendStatus(401);
+  try {
+    await payments.handleWebhook(JSON.parse(raw));
+    res.sendStatus(204);
+  } catch (err) {
+    // A 5xx makes Dodo retry the delivery later.
+    console.error(`payment webhook: ${err.message}`);
+    res.sendStatus(500);
+  }
 });
 
 // Downloaded videos and frames, behind the same login as the editor.

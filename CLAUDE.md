@@ -9,6 +9,7 @@ Finds the full video behind a clip or photo, with a videos app and a blog.
 | `server/` | Express API: accounts, Pro payments, video and photo search with daily limits, video feed, blog posts, workflow URL resolving |
 | `admin/` | Workflow editor (n8n-style) and content admin. A workflow can be exposed at `/run/<id>` with its own key |
 | `cf/` | Cloudflare worker for Terabox links |
+| `redirect/` | Cloudflare Pages project that sends the old videos site's links to the new site |
 
 Each folder's README has the details. `server/lib/engine/` is a copy of the admin's engine (`npm run sync-engine` in `server/`).
 

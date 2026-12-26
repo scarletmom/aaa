@@ -101,6 +101,14 @@ paused. Run Workflow steps follow the workflows imported with them, and the dial
 workflows that are missing. Variables, `/run` API keys and history aren't in the file, but a key typed straight into
 a step is.
 
+### Payment webhook
+
+`POST /pro/webhook` takes Dodo's signed webhook and turns Pro on for buyers who close the tab before returning to the
+site. Set `DODO_API_KEY` (the server's) and `DODO_WEBHOOK_SECRET` in `.env`, then add `<admin address>/pro/webhook` in the
+Dodo dashboard, subscribed to `payment.succeeded`. The payment is read back from Dodo's API before anything is granted,
+and a checkout is granted once, whether this or the server gets to it first. In another workspace the path is
+`/ws/<id>/pro/webhook`.
+
 ## Workspaces
 
 One Studio can run several projects. Each workspace has its own PostgreSQL database, so its posts, categories,
