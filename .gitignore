@@ -1,3 +1,12 @@
 .env
+.env.local
+.dev.vars
 .DS_Store
-caren/
+node_modules/
+.wrangler/
+
+# A saved copy of another company's web page. The admin doesn't use it.
+/admin/index.html
+
+# Database backups: they hold logins.
+/old-db/

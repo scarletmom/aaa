@@ -3,7 +3,7 @@ const { usageOf } = require("./usage");
 
 const FEATURE = "Terabox";
 
-// A fixed id, so the videos site's Terabox page finds this workflow on every database and a rename never breaks it.
+// A fixed id, so the blogsite's Terabox tab finds this workflow on every database and a rename never breaks it.
 const STEP = {
   id: "terabox-video",
   name: "Terabox · Get video",

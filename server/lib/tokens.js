@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const { config } = require("./config");
 
-const AUDIENCE = { pass: "videos-pass", gate: "news-gate", play: "news-play", account: "videos-account", upgrade: "member-upgrade" };
+const AUDIENCE = { play: "news-play", account: "videos-account", search: "search-pass", watch: "watch-pass", result: "search-result" };
 
 function sign(audience, payload, ttlSeconds) {
   return jwt.sign(payload, config.jwtSecret, { algorithm: "HS256", audience, expiresIn: ttlSeconds });
@@ -17,19 +17,11 @@ function verify(audience, token) {
   }
 }
 
-const signPass = () => sign(AUDIENCE.pass, {}, config.passTtlSeconds);
-const verifyPass = (token) => verify(AUDIENCE.pass, token);
-
-// The news site decodes (but can't verify) this payload: fetchurl, step and pages drive its gate box.
-function signGate(tag) {
-  const fetchurl = new URL("api/gate", config.publicUrl).href;
-  return sign(AUDIENCE.gate, { sub: tag, fetchurl, step: 1, pages: 1 }, config.gateTtlSeconds);
-}
-
-const verifyGate = (token) => verify(AUDIENCE.gate, token);
 // `preview` marks a free version played in place of a Pro video, which ends on an upgrade card instead of Up next.
 const signPlay = (tag, { preview = false } = {}) => sign(AUDIENCE.play, preview ? { sub: tag, preview: true } : { sub: tag }, config.playTtlSeconds);
 const verifyPlay = (token) => verify(AUDIENCE.play, token);
+const signResultPlay = (searchId, resultId) => sign(AUDIENCE.result, { sub: searchId, result: resultId }, config.playTtlSeconds);
+const verifyResultPlay = (token) => verify(AUDIENCE.result, token);
 // Tokens from before sessions carried the account number in `sub`. /api/account still trades one for a session.
 const LEGACY_ACCOUNT_SUB = /^(?:[0-9a-f]{4}(?:-[0-9a-f]{4}){3}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -44,9 +36,13 @@ function verifyAccount(token) {
   return null;
 }
 
-// Carries a Member's plan choice through the videos site's captcha and back; the session id ties it to who asked.
-const signUpgrade = (sessionId, plan) => sign(AUDIENCE.upgrade, { sid: sessionId, plan }, config.upgradeTtlSeconds);
-const verifyUpgrade = (token) => verify(AUDIENCE.upgrade, token);
+// Given for one solved captcha and good for one sign-in, so it can't be passed around. cf/src/lib/auth.js checks it too.
+const signWatchPass = (sessionId) => sign(AUDIENCE.watch, { sid: sessionId }, config.watchPassTtlSeconds);
+const verifyWatchPass = (token, sessionId) => Boolean(sessionId) && verify(AUDIENCE.watch, token)?.sid === sessionId;
+
+// Given for one solved captcha, so a visitor isn't asked again on every link. Tied to the visitor's address.
+const signSearchPass = (visitor) => sign(AUDIENCE.search, { sub: visitor }, config.searchPassTtlSeconds);
+const verifySearchPass = (token, visitor) => verify(AUDIENCE.search, token)?.sub === visitor;
 
 // Telegram's startapp parameter only allows [A-Za-z0-9_-], so no JWT dots: base64url payload
 // followed by a fixed-length base64url signature.
@@ -79,6 +75,4 @@ function bearer(req) {
   return String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
 }
 
-module.exports = {
-  signPass, verifyPass, signGate, verifyGate, signPlay, verifyPlay, signAccount, verifyAccount, signUpgrade, verifyUpgrade, signApp, verifyApp, bearer,
-};
+module.exports = { signPlay, verifyPlay, signResultPlay, verifyResultPlay, signAccount, verifyAccount, signSearchPass, verifySearchPass, signWatchPass, verifyWatchPass, signApp, verifyApp, bearer };

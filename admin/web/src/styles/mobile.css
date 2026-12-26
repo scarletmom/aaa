@@ -235,6 +235,30 @@
     flex: 1;
   }
 
+  .pick-list-items .check-row {
+    min-height: 44px;
+  }
+
+  /* the selection bar: what is selected, then its actions on a row of their own */
+
+  .bulk-bar {
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+
+  .bulk-count {
+    padding-left: 8px;
+  }
+
+  .bulk-bar > .spacer {
+    flex: 0 0 100%;
+    height: 0;
+  }
+
+  .bulk-bar > .spacer ~ .btn {
+    flex: 1;
+  }
+
   /* dialogs become sheets that rise from the bottom */
 
   .dialog:is([role="dialog"], [role="alertdialog"]) {

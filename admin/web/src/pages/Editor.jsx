@@ -13,7 +13,7 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { ArrowLeft, Copy, CopyPlus, Ellipsis, History, Lock, LogOut, Maximize, Minus, Play, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, Copy, CopyPlus, Download, Ellipsis, History, Lock, LogOut, Maximize, Minus, Play, Plus, Save, Trash2, Webhook, X } from "lucide-react";
 import { useUnsavedChanges } from "../lib/unsaved.js";
 import { api, loadTypes, signOut } from "../lib/api.js";
 import { GAP_X, deliveryBlockers, usageOf, defaultParams, fromFlow, isAncestor, newId, portCount, portOf, renameRefs, toFlow, uniqueName, wire, workflowPath } from "../lib/workflow.js";
@@ -25,6 +25,8 @@ import WireEdge from "../editor/WireEdge.jsx";
 import { AddNodeMenu } from "../editor/AddNodeMenu.jsx";
 import { NodePanel } from "../editor/NodePanel.jsx";
 import { HistoryDrawer } from "../editor/HistoryDrawer.jsx";
+import { ApiDialog } from "../editor/ApiDialog.jsx";
+import { exportWorkflows } from "../ui/WorkflowTransfer.jsx";
 import { UsagePicker } from "../editor/UsagePicker.jsx";
 
 const nodeTypes = { step: StepNode };
@@ -147,6 +149,7 @@ function WorkflowEditor({ id }) {
   const [testFiles, setTestFiles] = useState({});
   const [panelId, setPanelId] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [apiOpen, setApiOpen] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
   const [hoveredEdge, setHoveredEdge] = useState(null);
   const nameRef = useRef(null);
@@ -492,6 +495,11 @@ function WorkflowEditor({ id }) {
     }
   };
 
+  const exportFile = () =>
+    exportWorkflows([id])
+      .then(() => toast(dirty ? "Exported the last saved version, without your unsaved changes" : `Exported ${meta.name}`))
+      .catch((err) => toast(err.message, "error"));
+
   const deleteWorkflow = async () => {
     const ok = await confirm({
       title: `Delete ${meta.name}`,
@@ -666,6 +674,11 @@ function WorkflowEditor({ id }) {
             </span>
           </Tip>
           <span className="topbar-divider" />
+          <Tip label="Run this workflow from other projects">
+            <Button variant="ghost" icon={Webhook} onClick={() => setApiOpen(true)}>
+              API
+            </Button>
+          </Tip>
           <Button variant="ghost" icon={History} className={historyOpen ? "is-on" : undefined} onClick={() => setHistoryOpen(!historyOpen)}>
             History
           </Button>
@@ -673,6 +686,7 @@ function WorkflowEditor({ id }) {
             trigger={<Button variant="ghost" icon={Ellipsis} aria-label="More actions" />}
             items={[
               { label: "Duplicate", icon: Copy, onSelect: duplicate },
+              { label: "Export", icon: Download, onSelect: exportFile },
               "separator",
               !meta.lockedBy && { label: "Delete workflow", icon: Trash2, danger: true, onSelect: deleteWorkflow },
               !meta.lockedBy && "separator",
@@ -783,6 +797,14 @@ function WorkflowEditor({ id }) {
           )}
         </div>
 
+        <ApiDialog
+          open={apiOpen}
+          onClose={() => setApiOpen(false)}
+          workflowId={id}
+          name={meta.name}
+          fields={nodes.find((n) => n.data.type === "input")?.data.params.fields || []}
+          dirty={dirty}
+        />
         <NodePanel nodeId={panelId} onClose={() => setPanelId(null)} meta={meta} setMeta={setMeta} />
       </div>
     </EditorContext.Provider>

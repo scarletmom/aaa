@@ -1,0 +1,65 @@
+{
+  "title": "Big Buck Bunny",
+  "description": "A gentle giant of a rabbit wakes up to a perfect morning in the meadow, until three troublemaking rodents decide to ruin it. He has been patient for long enough.\n\nBig Buck Bunny is an open movie made by the Blender Institute and released under a Creative Commons Attribution licence. This page plays the HLS version and falls back to an MP4 clip if HLS can’t be played.\n\nAbout the project: https://peach.blender.org",
+  "channel": "Open Movie Night",
+  "publishedAt": "2026-11-08T18:00:00Z",
+  "poster": "https://picsum.photos/seed/ledger-bbb/1280/720",
+  "tags": [
+    "Animation",
+    "Open movie",
+    "Short film"
+  ],
+  "sources": [
+    {
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+      "type": "hls"
+    },
+    {
+      "url": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4"
+    }
+  ],
+  "subtitles": [
+    {
+      "label": "English (sound descriptions)",
+      "lang": "en",
+      "url": "subtitles/big-buck-bunny.en.vtt"
+    }
+  ],
+  "chapters": [
+    {
+      "time": 0,
+      "title": "Opening titles"
+    },
+    {
+      "time": 40,
+      "title": "A quiet morning"
+    },
+    {
+      "time": 150,
+      "title": "The three troublemakers"
+    },
+    {
+      "time": 300,
+      "title": "Enough is enough"
+    },
+    {
+      "time": 420,
+      "title": "Setting the traps"
+    },
+    {
+      "time": 540,
+      "title": "Payback"
+    },
+    {
+      "time": 600,
+      "title": "Credits"
+    }
+  ],
+  "related": [
+    {
+      "url": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4",
+      "title": "Ten-second test clip",
+      "duration": 10
+    }
+  ]
+}

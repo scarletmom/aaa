@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileUp, PencilLine, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, Ellipsis, ExternalLink, FileUp, PencilLine, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate, teraboxVideoPath } from "../lib/content.js";
+import { useCopyLink } from "../lib/copyLink.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+import CsvExportDialog from "../ui/CsvExportDialog.jsx";
+import { TERABOX_COLUMNS } from "../lib/exportColumns.js";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
@@ -26,6 +29,7 @@ const IMPORT = {
   ),
 };
 
+const EXPORT = { file: "terabox-videos", noun: ["video", "videos"], columns: TERABOX_COLUMNS };
 const PAGE_SIZE = 50;
 
 const byNewest = (a, b) => new Date(b.createdAt) - new Date(a.createdAt) || b.id - a.id;
@@ -69,6 +73,7 @@ export default function TeraboxVideos() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
+  const copyLink = useCopyLink();
   const [params, setParam, setParams] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
@@ -77,6 +82,7 @@ export default function TeraboxVideos() {
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const listRef = useRef(null);
 
   const load = () =>
@@ -138,12 +144,23 @@ export default function TeraboxVideos() {
         {!setupNeeded &&
           (phone ? (
             <HeaderActions>
-              <HeaderPlus label="Import CSV" onClick={() => setImportOpen(true)} />
+              <Menu
+                trigger={<HeaderPlus label="Import or export" />}
+                items={[
+                  { label: "Import CSV", icon: FileUp, onSelect: () => setImportOpen(true) },
+                  videos?.length > 0 && { label: "Export CSV", icon: Download, onSelect: () => setExportOpen(true) },
+                ]}
+              />
             </HeaderActions>
           ) : (
-            <Button variant="primary" icon={FileUp} onClick={() => setImportOpen(true)}>
-              Import CSV
-            </Button>
+            <div className="home-head-actions">
+              <Button icon={Download} disabled={!videos?.length} onClick={() => setExportOpen(true)}>
+                Export CSV
+              </Button>
+              <Button variant="primary" icon={FileUp} onClick={() => setImportOpen(true)}>
+                Import CSV
+              </Button>
+            </div>
           ))}
       </div>
 
@@ -199,6 +216,7 @@ export default function TeraboxVideos() {
             noun={["video", "videos"]}
             endpoint="/api/terabox-videos/delete"
             description="They leave the Terabox Videos page. Playing one of their links again on the site saves it as a new video. This can't be undone."
+            onExport={() => setExportOpen(true)}
             onDeleted={(ids) => setVideos((list) => list.filter((v) => !ids.has(v.id)))}
             matching={{ count: visible.length, select: () => selection.setMany(visibleIds, true) }}
           />
@@ -247,6 +265,7 @@ export default function TeraboxVideos() {
                       trigger={<Button variant="ghost" size="sm" icon={Ellipsis} aria-label="Video actions" />}
                       items={[
                         { label: "Edit", icon: PencilLine, onSelect: open },
+                        video.public && video.shareUrl && { label: "Copy short link", icon: Copy, onSelect: () => copyLink(video.shareUrl, "Short link copied") },
                         video.teraboxUrl && { label: "Open on Terabox", icon: ExternalLink, onSelect: () => window.open(video.teraboxUrl, "_blank", "noopener") },
                         "separator",
                         { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(video) },
@@ -263,6 +282,12 @@ export default function TeraboxVideos() {
       )}
 
       <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={load} />
+      <CsvExportDialog
+        config={EXPORT}
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        rows={{ selected: visible.filter((v) => selection.has(v.id)), shown: visible, all: videos || [] }}
+      />
     </div>
   );
 }

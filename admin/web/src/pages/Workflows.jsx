@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Copy, Ellipsis, Lock, PencilLine, Plus, Search, Trash2 } from "lucide-react";
+import { Copy, Download, Ellipsis, FileUp, Lock, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { USAGES, createWorkflow, iconFor, relativeTime, usageOf, workflowPath } from "../lib/workflow.js";
 import { Button, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
+import { WorkflowExportDialog, WorkflowImportDialog, exportWorkflows } from "../ui/WorkflowTransfer.jsx";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
@@ -37,7 +38,7 @@ const inTab = (workflow, tab) => {
   return true;
 };
 
-function UsageChips({ usage, tool }) {
+function UsageChips({ usage, tool, exposed }) {
   return (
     <span className="usage-chips">
       {USAGES.filter((option) => usage.includes(option.value)).map((option) => (
@@ -46,6 +47,7 @@ function UsageChips({ usage, tool }) {
         </span>
       ))}
       {tool && <span className="usage-chip is-tool">Tools</span>}
+      {exposed && <span className="usage-chip is-api">API</span>}
     </span>
   );
 }
@@ -94,6 +96,7 @@ export default function Workflows() {
   const filter = pickParam(params, "tab", TABS.map((t) => t.value), "all");
   const setFilter = (value) => setParam("tab", value, { fallback: "all" });
   const [creating, setCreating] = useState(false);
+  const [transfer, setTransfer] = useState(null);
 
   const refresh = () =>
     api("/api/workflows")
@@ -150,6 +153,11 @@ export default function Workflows() {
     }
   };
 
+  const exportOne = (row) =>
+    exportWorkflows([row.id])
+      .then(() => toast(`Exported ${row.name}`))
+      .catch((err) => toast(err.message, "error"));
+
   const remove = async (row) => {
     const ok = await confirm({
       title: `Delete ${row.name}`,
@@ -178,12 +186,27 @@ export default function Workflows() {
         </div>
         {phone ? (
           <HeaderActions>
-            <HeaderPlus label="New workflow" onClick={create} disabled={creating} />
+            <Menu
+              trigger={<HeaderPlus label="Add" disabled={creating} />}
+              items={[
+                { label: "New workflow", icon: Plus, onSelect: create },
+                { label: "Import", icon: FileUp, onSelect: () => setTransfer("import") },
+                visible.length > 0 && { label: "Export", icon: Download, onSelect: () => setTransfer("export") },
+              ]}
+            />
           </HeaderActions>
         ) : (
-          <Button variant="primary" icon={Plus} onClick={create} loading={creating}>
-            New workflow
-          </Button>
+          <div className="home-head-actions">
+            <Button icon={FileUp} onClick={() => setTransfer("import")}>
+              Import
+            </Button>
+            <Button icon={Download} disabled={!visible.length} onClick={() => setTransfer("export")}>
+              Export
+            </Button>
+            <Button variant="primary" icon={Plus} onClick={create} loading={creating}>
+              New workflow
+            </Button>
+          </div>
         )}
       </div>
 
@@ -266,7 +289,7 @@ export default function Workflows() {
                     )}
                   </span>
                   <span className="wf-meta">
-                    <UsageChips usage={usageOf(row)} tool={row.tool} />
+                    <UsageChips usage={usageOf(row)} tool={row.tool} exposed={row.api} />
                     <span className="wf-slug mono">/hook/{row.slug}</span>
                   </span>
                 </span>
@@ -288,6 +311,7 @@ export default function Workflows() {
                     items={[
                       { label: "Open", icon: PencilLine, onSelect: () => open(row) },
                       { label: "Duplicate", icon: Copy, onSelect: () => duplicate(row) },
+                      { label: "Export", icon: Download, onSelect: () => exportOne(row) },
                       !row.lockedBy && "separator",
                       !row.lockedBy && { label: "Delete", icon: Trash2, danger: true, onSelect: () => remove(row) },
                     ]}
@@ -298,6 +322,9 @@ export default function Workflows() {
             {visible.length === 0 && <div className="wf-none">{query ? `Nothing matches “${query}”` : "No workflows in this tab"}</div>}
           </div>
         )}
+
+      {transfer === "export" && <WorkflowExportDialog workflows={visible} onClose={() => setTransfer(null)} />}
+      {transfer === "import" && <WorkflowImportDialog onClose={() => setTransfer(null)} onImported={refresh} />}
     </div>
   );
 }

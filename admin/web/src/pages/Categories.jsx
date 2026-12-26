@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Ellipsis, PencilLine, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Ellipsis, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { categoryPath, formatCount } from "../lib/content.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { AccessPill, CategoryAvatar, SetupNotice, isSetupError } from "../ui/site.jsx";
+import CsvExportDialog from "../ui/CsvExportDialog.jsx";
+import { CATEGORY_COLUMNS } from "../lib/exportColumns.js";
 import { HeaderActions, HeaderPlus, usePageHeader } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { useUrlFilters } from "../lib/urlFilters.js";
+
+const EXPORT = { file: "categories", noun: ["category", "categories"], columns: CATEGORY_COLUMNS };
 
 export default function Categories() {
   const navigate = useNavigate();
@@ -21,6 +25,7 @@ export default function Categories() {
   usePageHeader({ title: "Categories", back: { to: "/settings" } });
   const [categories, setCategories] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     api("/api/categories")
@@ -58,12 +63,23 @@ export default function Categories() {
         {!setupNeeded &&
           (phone ? (
             <HeaderActions>
-              <HeaderPlus label="New category" onClick={() => navigate("/categories/new")} />
+              <Menu
+                trigger={<HeaderPlus label="Add" />}
+                items={[
+                  { label: "New category", icon: Plus, onSelect: () => navigate("/categories/new") },
+                  categories?.length > 0 && { label: "Export CSV", icon: Download, onSelect: () => setExportOpen(true) },
+                ]}
+              />
             </HeaderActions>
           ) : (
-            <Button variant="primary" icon={Plus} onClick={() => navigate("/categories/new")}>
-              New category
-            </Button>
+            <div className="home-head-actions">
+              <Button icon={Download} disabled={!categories?.length} onClick={() => setExportOpen(true)}>
+                Export CSV
+              </Button>
+              <Button variant="primary" icon={Plus} onClick={() => navigate("/categories/new")}>
+                New category
+              </Button>
+            </div>
           ))}
       </div>
 
@@ -128,6 +144,8 @@ export default function Categories() {
           {visible.length === 0 && <div className="wf-none">Nothing matches “{params.get("q")}”</div>}
         </div>
       )}
+
+      <CsvExportDialog config={EXPORT} open={exportOpen} onOpenChange={setExportOpen} rows={{ shown: visible, all: categories || [] }} />
     </div>
   );
 }

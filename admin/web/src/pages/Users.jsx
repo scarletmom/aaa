@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Dialog } from "radix-ui";
-import { ChevronRight, Copy, Globe, KeyRound, Search, X } from "lucide-react";
+import { ChevronRight, Copy, Eye, Globe, KeyRound, Search, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Segmented, TextInput } from "../ui/controls.jsx";
@@ -31,7 +31,7 @@ function seenText(iso) {
 const placeText = (place) => [place.city, place.code || place.country].filter(Boolean).join(", ") || "Unknown place";
 
 function planNote(account) {
-  if (account.role === "member-pro") return account.proUntil ? `Until ${formatDate(account.proUntil)}` : "Lifetime";
+  if (account.role === "pro") return account.proUntil ? `Until ${formatDate(account.proUntil)}` : "Lifetime";
   if (account.proEnded) return `Pro ended ${formatDate(account.proEnded)}`;
   return "";
 }
@@ -55,9 +55,25 @@ function Stat({ label, value, note }) {
 
 function LoginNumber({ account, onIssued }) {
   const { confirm, toast } = useFeedback();
-  const [issued, setIssued] = useState("");
+  const [number, setNumber] = useState("");
+  const [isNew, setIsNew] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const show = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const { accountNumber } = await api(`/api/users/${account.key}/number`);
+      setNumber(accountNumber || "");
+      setMissing(!accountNumber);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const issue = async () => {
     const ok = await confirm({
@@ -71,7 +87,8 @@ function LoginNumber({ account, onIssued }) {
     setError("");
     try {
       const result = await api(`/api/users/${account.key}/new-number`, { method: "POST" });
-      setIssued(result.accountNumber);
+      setNumber(result.accountNumber);
+      setIsNew(true);
       onIssued(account.key, result.account);
     } catch (err) {
       setError(err.message);
@@ -82,35 +99,47 @@ function LoginNumber({ account, onIssued }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(issued);
+      await navigator.clipboard.writeText(number);
       toast("Login number copied");
     } catch {
       toast("Couldn't copy the number", "error");
     }
   };
 
-  if (issued) {
-    return (
-      <div className="login-number is-issued" role="status">
-        <span className="login-number-label">New login number</span>
-        <div className="login-number-row">
-          <span className="login-number-value mono">{issued}</span>
-          <Button size="sm" variant="secondary" icon={Copy} onClick={copy}>
-            Copy
-          </Button>
-        </div>
-        <p className="form-hint">Copy it now: it isn't stored anywhere and won't be shown again. The old number no longer works.</p>
-      </div>
-    );
-  }
   return (
-    <div className="login-number">
-      <div className="login-number-row">
-        <span className="form-hint">Lost their login number? It can't be recovered, but you can give them a new one.</span>
-        <Button size="sm" variant="secondary" icon={KeyRound} loading={busy} onClick={issue}>
-          New login number
+    <div className={`login-number${number ? " is-issued" : ""}`}>
+      {number ? (
+        <div role="status">
+          <span className="login-number-label">{isNew ? "New login number" : "Login number"}</span>
+          <div className="login-number-row">
+            <span className="login-number-value mono">{number}</span>
+            <Button size="sm" variant="secondary" icon={Copy} onClick={copy}>
+              Copy
+            </Button>
+          </div>
+          <p className="form-hint">{isNew ? "The old number no longer works." : "Whoever has it can use the account, so only send it once you're sure it's really them."}</p>
+        </div>
+      ) : (
+        <div className="login-number-row">
+          <span className="form-hint">
+            {missing ? "This number isn't saved yet. It will be the next time they sign in with it. If they lost it, give them a new one." : "Lost their login number?"}
+          </span>
+          {missing ? (
+            <Button size="sm" variant="secondary" icon={KeyRound} loading={busy} onClick={issue}>
+              New login number
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" icon={Eye} loading={busy} onClick={show}>
+              Show login number
+            </Button>
+          )}
+        </div>
+      )}
+      {number && !isNew && (
+        <Button size="sm" variant="ghost" icon={KeyRound} loading={busy} onClick={issue}>
+          Replace with a new number
         </Button>
-      </div>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -123,16 +152,16 @@ function LoginNumber({ account, onIssued }) {
 function PlanDialog({ account, onClose, onSaved, onIssued }) {
   const { toast } = useFeedback();
   const [role, setRole] = useState(account.role);
-  const [length, setLength] = useState(account.role === "member-pro" && account.proUntil ? "until" : "lifetime");
+  const [length, setLength] = useState(account.role === "pro" && account.proUntil ? "until" : "lifetime");
   const [until, setUntil] = useState(dayInput(account.proUntil || Date.now() + 30 * DAY_MS));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const timed = role === "member-pro" && length === "until";
+  const timed = role === "pro" && length === "until";
   const proUntil = timed ? endOfDay(until) : null;
-  const currentUntil = account.role === "member-pro" && account.proUntil ? dayInput(account.proUntil) : null;
+  const currentUntil = account.role === "pro" && account.proUntil ? dayInput(account.proUntil) : null;
   const unchanged = role === account.role && (timed ? until : null) === currentUntil;
-  const losesPaidPro = account.role === "member-pro" && role !== "member-pro" && account.paidCheckouts > 0;
+  const losesPaidPro = account.role === "pro" && role !== "pro" && account.paidCheckouts > 0;
 
   const save = async (e) => {
     e.preventDefault();
@@ -181,7 +210,7 @@ function PlanDialog({ account, onClose, onSaved, onIssued }) {
           ))}
         </div>
 
-        {role === "member-pro" && (
+        {role === "pro" && (
           <div className="plan-length">
             <Segmented
               value={length}
@@ -206,13 +235,13 @@ function PlanDialog({ account, onClose, onSaved, onIssued }) {
           </div>
         )}
 
-        {losesPaidPro && <p className="plan-warning">This member paid for Pro. Changing the plan doesn't refund the payment.</p>}
+        {losesPaidPro && <p className="plan-warning">This person paid for Pro. Changing the plan doesn't refund the payment.</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <p className="form-hint plan-hint">They get the new plan the next time they open the news or videos site.</p>
+        <p className="form-hint plan-hint">They get the new plan the next time they open the blogsite.</p>
 
         <LoginNumber account={account} onIssued={onIssued} />
 
@@ -312,9 +341,9 @@ export default function Users() {
 
       {counts && (
         <div className="stat-row">
-          <Stat label="Members" value={formatCount(counts.total)} note={`${formatCount(counts.week)} joined in the last 7 days`} />
-          <Stat label="Member Lite" value={formatCount(counts["member-lite"])} note="videos with ads" />
-          <Stat label="Member Pro" value={formatCount(counts["member-pro"])} note="videos, no ads" />
+          <Stat label="Users" value={formatCount(counts.total)} note={`${formatCount(counts.week)} joined in the last 7 days`} />
+          <Stat label="Free" value={formatCount(counts.free)} note="videos with ads" />
+          <Stat label="Pro" value={formatCount(counts.pro)} note="videos, no ads" />
         </div>
       )}
 
@@ -333,7 +362,7 @@ export default function Users() {
           icon={Search}
           className="toolbar-search"
           placeholder="Search name or account number"
-          aria-label="Search members by name or account number"
+          aria-label="Search users by name or account number"
           value={rawQuery}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -347,13 +376,11 @@ export default function Users() {
         </div>
       ) : data.accounts.length === 0 ? (
         <div className="empty-state">
-          <h2>{query ? "No members match" : data.waiting ? "No members yet" : "Nobody on this plan"}</h2>
+          <h2>{query ? "No users match" : "Nobody on this plan"}</h2>
           <p>
             {query
-              ? `Nothing matches “${query}”.${data.numberSearch ? "" : " To search by account number, add the server's ACCOUNT_PEPPER to this app's .env."}`
-              : data.waiting
-                ? "The videos server creates the accounts table on its first start."
-                : "Members show up here once they register on the news or videos site."}
+              ? `Nothing matches “${query}”.${data.numberSearch ? "" : " To search by a number that isn't saved yet, add the server's ACCOUNT_PEPPER to this app's .env."}`
+              : "People show up here once they register on the blogsite."}
           </p>
         </div>
       ) : (

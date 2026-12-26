@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Popover } from "radix-ui";
-import { Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2, X } from "lucide-react";
+import { CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, History, ImageUp, RefreshCw, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.js";
-import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, publicPostUrl, uniqueTag } from "../lib/content.js";
+import { duplicatePath, formatCount, formatDate, formatDuration, loadSite, postPath, blogsitePostUrl, uniqueTag } from "../lib/content.js";
 import { Button, Segmented, TextInput, Tip } from "../ui/controls.jsx";
 import { Field, TextArea, SaveBar } from "../ui/form.jsx";
 import { CategorySelect } from "../ui/categories.jsx";
 import { RealUrlField } from "../ui/RealUrlField.jsx";
 import ImageUploadDialog from "../ui/ImageUploadDialog.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { PreviewLink, SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = {
@@ -30,7 +30,7 @@ const EMPTY = {
 const ACCESS_OPTIONS = [
   { value: "default", label: "Category default" },
   { value: "free", label: "Free" },
-  { value: "pro", label: "Member Pro" },
+  { value: "pro", label: "Pro" },
 ];
 
 function toForm(post) {
@@ -264,15 +264,6 @@ export default function PostEditor() {
     }
   };
 
-  const copyLink = async (url) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast("Link copied");
-    } catch {
-      toast("Couldn't copy the link", "error");
-    }
-  };
-
   if (setupNeeded) {
     return (
       <div className="home">
@@ -289,15 +280,15 @@ export default function PostEditor() {
   const isPro = form.accessLevel === "pro" || (form.accessLevel === "default" && Boolean(proCategory));
   const accessHint = {
     default: proCategory
-      ? `Follows ${proCategory.name}: Member Pro only.`
+      ? `Follows ${proCategory.name}: Pro only.`
       : picked.length
         ? `Follows ${picked.length > 1 ? "its categories" : picked[0].name}: free.`
         : "No category, so free.",
     free: proCategory ? `Free, though ${proCategory.name} is a Pro category.` : "Anyone with videos access can play it.",
-    pro: "Shown to everyone, but only Member Pro can play it.",
+    pro: "Shown to everyone, but only Pro can play it.",
   }[form.accessLevel];
   const freeCandidates = allPosts.filter((p) => p.postTag !== tag && p.postTag !== form.postTag && !p.previewTag);
-  const url = publicPostUrl(site.siteUrl, tagForLink);
+  const url = blogsitePostUrl(site.blogsiteUrl, tagForLink);
   const reusable = allPosts.filter((p) => p.postTag !== tag);
 
   return (
@@ -433,23 +424,17 @@ export default function PostEditor() {
           <div className="preview-card">
             <Thumb src={form.thumbnail} duration={post?.durationSeconds} size="lg" />
             <div className="preview-meta">
-              <span className="preview-label">Link</span>
-              <div className="preview-link">
-                {url ? (
-                  <a href={isNew ? undefined : url} target="_blank" rel="noopener noreferrer" className="mono">
-                    {url.replace(/^https?:\/\//, "")}
-                  </a>
-                ) : (
-                  <span className="mono">?v={tagForLink || "…"}</span>
-                )}
-                {url && !isNew && (
-                  <Tip label="Copy link">
-                    <button type="button" className="row-icon" aria-label="Copy link" onClick={() => copyLink(url)}>
-                      <Copy size={16} strokeWidth={1.5} />
-                    </button>
-                  </Tip>
-                )}
-              </div>
+              {!isNew && post?.shareUrl && <PreviewLink label="Short link" url={post.shareUrl} />}
+              {!isNew && url ? (
+                <PreviewLink label="Full link" url={url} />
+              ) : (
+                <>
+                  <span className="preview-label">Link</span>
+                  <div className="preview-link">
+                    <span className="mono">{url ? url.replace(/^https?:\/\//, "") : `?v=${tagForLink || "…"}`}</span>
+                  </div>
+                </>
+              )}
               {!isNew && post && (
                 <dl className="preview-facts">
                   <div>

@@ -1,0 +1,12 @@
+/pages/article/videos-page-tour/* /blog/trending-page-tour/ 301
+/pages/article/search-and-channels/* /blog/search-and-categories/ 301
+/pages/article/member-pro-ad-free/* /blog/pro-ad-free/ 301
+/pages/article/image-search-coming/* /blog/ 301
+/pages/article/lite-and-pro-land-on-videos/* /blog/ 301
+/pages/article/shorts-now-in-the-database/* /blog/ 301
+/pages/article/whats-new-terabox-list/* /blog/ 301
+/pages/article/:slug/ /blog/:slug/ 301
+/pages/article/:slug /blog/:slug/ 301
+/pages/terabox/* /terabox/ 301
+/pages/subscribe/* /profile/ 301
+/pages/* /blog/ 301

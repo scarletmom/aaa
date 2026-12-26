@@ -37,6 +37,9 @@ import Shorts from "./pages/Shorts.jsx";
 import ShortEditor from "./pages/ShortEditor.jsx";
 import TeraboxVideos from "./pages/TeraboxVideos.jsx";
 import TeraboxVideoEditor from "./pages/TeraboxVideoEditor.jsx";
+import Apps from "./pages/Apps.jsx";
+import Blog from "./pages/Blog.jsx";
+import BlogEditor from "./pages/BlogEditor.jsx";
 import { AuthGate } from "./pages/Login.jsx";
 import StudioShell from "./layout/StudioShell.jsx";
 
@@ -59,6 +62,9 @@ const router = createBrowserRouter(
         <Route path="/shorts/:id" element={<ShortEditor />} />
         <Route path="/terabox-videos" element={<TeraboxVideos />} />
         <Route path="/terabox-videos/:id" element={<TeraboxVideoEditor />} />
+        <Route path="/blog" element={<Blog />} />
+        <Route path="/blog/new" element={<BlogEditor key="new" />} />
+        <Route path="/blog/:id" element={<BlogEditor />} />
         <Route path="/categories" element={<Categories />} />
         <Route path="/categories/new" element={<CategoryEditor key="new" />} />
         <Route path="/categories/:id" element={<CategoryEditor />} />
@@ -71,6 +77,7 @@ const router = createBrowserRouter(
         <Route path="/workspaces" element={<Workspaces />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/pro-plans" element={<ProPlans />} />
+        <Route path="/settings/apps" element={<Apps />} />
       </Route>
       <Route path="/workflows/:id" element={<Editor />} />
       <Route path="/w/:id" element={<LegacyEditorRedirect />} />

@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+
+# Copied or linked from static-src/ by scripts/sync-static.ts
+/public/player
+/public/tg
+/public/assets
+/public/sw.js
+/public/_headers
+/public/_redirects
+
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,35 @@
+{
+  "name": "iplays.link",
+  "url": "https://iplays.link",
+  "contactEmail": "contact@iplays.link",
+  "tagline": "Find the full video behind any clip",
+  "description": "Paste an Instagram link or upload a photo and find the full video it comes from. Watch trending videos, shorts and Terabox links in your browser.",
+  "apiUrl": "https://alinarose.onrender.com",
+  "adFreeKey": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "sqlC7TdR6MDvV1Ot-dxjSbls3yqhdb_3d2H6Jir4T9A",
+    "y": "0QwCddUWd_7heefuyHhZPqUNfDppuUoqhCIeKbpWijA"
+  },
+  "teraboxUrl": "https://cf-worker.viralxp.workers.dev/?type=t",
+  "telegramApp": {
+    "apiUrl": "http://localhost:3000"
+  },
+  "linkGate": {
+    "countdownSeconds": 10,
+    "method": "GET",
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "allowedOrigins": [],
+    "text": {
+      "banner": "Your link is ready.",
+      "bannerButton": "Continue to link",
+      "title": "Your link is almost ready",
+      "intro": "Press the button below, wait a few seconds, then get your link.",
+      "start": "Click here",
+      "waiting": "Please wait {s} seconds…",
+      "get": "Click here to get link",
+      "expired": "This link has expired. Go back and request a new one."
+    }
+  }
+}

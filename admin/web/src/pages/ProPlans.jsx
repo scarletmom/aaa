@@ -150,7 +150,7 @@ export default function ProPlans() {
           <h1 className="page-title">Pro plans</h1>
         </div>
         <p className="form-hint">
-          The Member Pro plans buyers choose from, top to bottom as shown here. Prices are in US dollars. Each checkout keeps the price and length it
+          The Pro plans buyers choose from, top to bottom as shown here. Prices are in US dollars. Each checkout keeps the price and length it
           started with, so changes only apply to new purchases.
         </p>
       </div>

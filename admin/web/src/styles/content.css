@@ -398,6 +398,25 @@
   white-space: nowrap;
 }
 
+.blog-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 110px 110px 40px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 0 20px;
+}
+
+@media (max-width: 760px) {
+  .blog-row {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+  }
+
+  .blog-row .col-category,
+  .blog-row .col-date {
+    display: none;
+  }
+}
+
 /* ---- details pages ---- */
 
 .details {
@@ -1293,12 +1312,7 @@
   white-space: nowrap;
 }
 
-.plan-badge.is-member-lite {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.plan-badge.is-member-pro {
+.plan-badge.is-pro {
   background: var(--expr-soft);
   color: var(--expr);
 }
@@ -1397,7 +1411,7 @@
 }
 
 
-/* ---- Member Pro ---- */
+/* ---- Pro ---- */
 
 .pro-pill,
 .tier-pill {

@@ -1,0 +1,67 @@
+/* The film strip and marker loop of Video Search and Photo Search. */
+/* Film stock: in the light theme the holes match the table, as if it shows through. */
+.ws-film {
+  position: relative;
+  background: var(--film);
+}
+.ws-film::before,
+.ws-film::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 9px;
+  background: var(--film-hole);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='9'%3E%3Crect x='4' width='12' height='9' rx='2.5'/%3E%3C/svg%3E") repeat-x;
+}
+.ws-film::before {
+  top: 7px;
+}
+.ws-film::after {
+  bottom: 7px;
+}
+
+.ws-loop path {
+  stroke-dasharray: 1;
+  animation: ws-draw 620ms cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+.ws-loop[data-searching] path {
+  animation: ws-draw-loop 1500ms cubic-bezier(0.5, 0, 0.2, 1) infinite;
+}
+@keyframes ws-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes ws-draw-loop {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  55%,
+  70% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+/* Frames come up on the strip like a print in developer. */
+.ws-develop {
+  animation: ws-develop 480ms ease-out both;
+}
+@keyframes ws-develop {
+  from {
+    opacity: 0;
+    filter: brightness(2.2) contrast(0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-loop path,
+  .ws-develop {
+    animation: none;
+  }
+  .ws-loop[data-searching] path {
+    animation: none;
+  }
+}

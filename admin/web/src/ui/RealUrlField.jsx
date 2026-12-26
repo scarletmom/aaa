@@ -7,8 +7,8 @@ export const REAL_URL_TYPES = [
 ];
 
 const HINTS = {
-  player: "A video file or stream (.m3u8, .mp4). It plays in the news site's player.",
-  iframe: "A page that embeds the video. It's shown in an iframe inside the news site's player.",
+  player: "A video file or stream (.m3u8, .mp4). It plays in the blogsite's player.",
+  iframe: "A page that embeds the video. It's shown in an iframe inside the blogsite's player.",
 };
 
 const RUN_WORKFLOW_HINTS = {

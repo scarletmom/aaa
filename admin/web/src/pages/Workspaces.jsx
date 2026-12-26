@@ -34,7 +34,6 @@ function WorkspaceDialog({ editing, onClose, onSaved }) {
   const [form, setForm] = useState({
     name: editing.name || "",
     databaseUrl: "",
-    siteUrl: editing.siteUrl || "",
     blogsiteUrl: editing.blogsiteUrl || "",
     accountPepper: "",
     clearAccountPepper: false,
@@ -79,16 +78,13 @@ function WorkspaceDialog({ editing, onClose, onSaved }) {
               htmlFor="ws-db"
               hint={
                 isNew
-                  ? "An empty MySQL database for this project. Studio copies the default workspace's tables into it, with no rows, and adds the built-in workflows. Point this project's videos server at the same database."
+                  ? "An empty PostgreSQL database for this project. Studio creates its tables, with no rows, and adds the built-in workflows. Then pick it for a site under Settings → Apps."
                   : `Now ${databaseLabel(editing.database)}. Leave blank to keep it.`
               }
             >
-              <SecretInput id="ws-db" value={form.databaseUrl} onChange={(databaseUrl) => set({ databaseUrl })} placeholder="mysql://user:password@host:3306/project_b" />
+              <SecretInput id="ws-db" value={form.databaseUrl} onChange={(databaseUrl) => set({ databaseUrl })} placeholder="postgresql://user:password@host:5432/project_b" />
             </Field>
-            <Field label="Videos site" htmlFor="ws-site" hint="For the Copy link buttons on posts. Optional.">
-              <TextInput id="ws-site" mono placeholder="https://videos.example.com" value={form.siteUrl} onChange={(e) => set({ siteUrl: e.target.value })} />
-            </Field>
-            <Field label="Blogsite" htmlFor="ws-blog" hint="For the Visit site buttons on posts. Optional.">
+            <Field label="Blogsite" htmlFor="ws-blog" hint="For short links and the Visit site buttons. Optional.">
               <TextInput id="ws-blog" mono placeholder="https://blog.example.com" value={form.blogsiteUrl} onChange={(e) => set({ blogsiteUrl: e.target.value })} />
             </Field>
             <Field
@@ -97,7 +93,7 @@ function WorkspaceDialog({ editing, onClose, onSaved }) {
               hint={
                 !isNew && editing.hasAccountPepper
                   ? "One is saved. Leave blank to keep it."
-                  : "The project's videos server ACCOUNT_PEPPER, so Users can find a member by account number. Optional."
+                  : "The project's server ACCOUNT_PEPPER, so Users can find a member by account number. Optional."
               }
             >
               <SecretInput id="ws-pepper" value={form.accountPepper} onChange={(accountPepper) => set({ accountPepper, clearAccountPepper: false })} />
@@ -228,7 +224,7 @@ export default function Workspaces() {
                   <span className="ws-meta">
                     <Database size={13} strokeWidth={1.5} />
                     {databaseLabel(workspace.database)}
-                    {workspace.siteUrl && <span className="ws-site">{workspace.siteUrl.replace(/^https?:\/\//, "")}</span>}
+                    {workspace.blogsiteUrl && <span className="ws-site">{workspace.blogsiteUrl.replace(/^https?:\/\//, "")}</span>}
                   </span>
                   {workspace.error && <span className="var-unreadable">{workspace.error}</span>}
                 </span>
@@ -257,7 +253,7 @@ export default function Workspaces() {
           {data.workspaces.length === 1 && canCreate && (
             <div className="ws-empty">
               <Layers size={18} strokeWidth={1.5} />
-              Make a workspace to run another project from this dashboard. Create an empty MySQL database for it first, then paste its URL.
+              Make a workspace to run another project from this dashboard. Create an empty PostgreSQL database for it first, then paste its URL.
             </div>
           )}
         </div>

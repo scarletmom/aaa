@@ -204,13 +204,13 @@ export async function createWorkflow(name = "New workflow") {
 }
 
 export const USAGES = [
-  { value: "delivery", label: "Delivery", hint: "Answers matching URLs on /resolve, Visit and the videos site, while Active" },
+  { value: "delivery", label: "Delivery", hint: "Answers matching URLs on /resolve, Visit and the blogsite, while Active" },
   { value: "pipeline", label: "Pipeline", hint: "Can be run by Run Workflow steps in other workflows" },
 ];
 
 export const usageOf = (workflow) => (workflow?.usage?.length ? workflow.usage : ["delivery"]);
 
-// Mirrors the server's check: the videos server can't run pipeline-only steps or $env.
+// Mirrors the server's check: the server can't run pipeline-only steps or $env.
 export function deliveryBlockers(nodes, types) {
   return nodes.flatMap((node) => {
     if (types[node.data.type]?.pipelineOnly) return [`${node.data.name} (${types[node.data.type].label})`];

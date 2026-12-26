@@ -6,7 +6,7 @@ import { formatDate } from "../lib/content.js";
 import { Button, TextInput } from "../ui/controls.jsx";
 import { Field, SaveBar } from "../ui/form.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { PreviewLink, SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const toForm = (video) => ({
@@ -167,6 +167,7 @@ export default function TeraboxVideoEditor() {
           <div className="preview-card">
             <Thumb src={form.thumbnail} duration={form.duration} size="lg" />
             <div className="preview-meta">
+              {video.public && video.shareUrl && <PreviewLink label="Short link" url={video.shareUrl} />}
               <dl className="preview-facts">
                 <div>
                   <dt>Status</dt>

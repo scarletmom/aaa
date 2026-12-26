@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Crown, DatabaseZap } from "lucide-react";
+import { Copy, Crown, DatabaseZap } from "lucide-react";
 import { formatDuration, initialOf } from "../lib/content.js";
+import { useCopyLink } from "../lib/copyLink.js";
+import { Tip } from "./controls.jsx";
 
 const THUMBS_KEY = "studio:thumbnails";
 
@@ -22,7 +24,7 @@ export function useThumbnailsPref() {
   return [on, set];
 }
 
-/** A small label beside a title: Pro (only Member Pro can play it), or a plain one such as Free preview. */
+/** A small label beside a title: Pro (only Pro can play it), or a plain one such as Free preview. */
 export function AccessPill({ pro = false, children }) {
   return (
     <span className={pro ? "pro-pill" : "tier-pill"}>
@@ -35,7 +37,7 @@ export function AccessPill({ pro = false, children }) {
 /** Every category a post is in, its main one first. */
 export const categoriesOf = (post) => post.categories ?? (post.category ? [post.category] : []);
 
-/** Whether only Member Pro can play a post: set on the post, or by any Pro category unless the post is set Free. */
+/** Whether only Pro can play a post: set on the post, or by any Pro category unless the post is set Free. */
 export const postIsPro = (post) => post.accessLevel === "pro" || (post.accessLevel !== "free" && categoriesOf(post).some((c) => c.isPro));
 
 /**
@@ -70,6 +72,26 @@ export function Thumb({ src, duration, show = true, size = "md" }) {
   );
 }
 
+/** A link in an editor's preview card, with a copy button. */
+export function PreviewLink({ label, url }) {
+  const copyLink = useCopyLink();
+  return (
+    <>
+      <span className="preview-label">{label}</span>
+      <div className="preview-link">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="mono">
+          {url.replace(/^https?:\/\//, "")}
+        </a>
+        <Tip label="Copy link">
+          <button type="button" className="row-icon" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => copyLink(url, `${label} copied`)}>
+            <Copy size={16} strokeWidth={1.5} />
+          </button>
+        </Tip>
+      </div>
+    </>
+  );
+}
+
 export function CategoryAvatar({ name, src, size = 40 }) {
   const [failed, setFailed] = useState(false);
   return (
@@ -85,8 +107,8 @@ export function SetupNotice() {
       <DatabaseZap size={32} strokeWidth={1.25} />
       <h2>Connect the website database</h2>
       <p>
-        Copy <code>DATABASE_URL</code> and <code>MYSQL_CA_CERT</code> from link-gate's server <code>.env</code> into this app's <code>.env</code>, then
-        restart the server.
+        Copy <code>DATABASE_URL</code> (and <code>POSTGRES_CA_CERT</code>, if it's set) from the server's <code>.env</code> into this app's{" "}
+        <code>.env</code>, then restart the server.
       </p>
     </div>
   );

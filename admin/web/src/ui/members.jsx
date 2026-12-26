@@ -2,9 +2,8 @@ import { Copy, Crown } from "lucide-react";
 import { useFeedback } from "./overlays.jsx";
 
 export const PLANS = [
-  { value: "member", label: "Member", perk: "Can't watch videos" },
-  { value: "member-lite", label: "Member Lite", perk: "Watches videos, with ads" },
-  { value: "member-pro", label: "Member Pro", perk: "Watches videos, no ads" },
+  { value: "free", label: "Free", perk: "Watches videos, with ads" },
+  { value: "pro", label: "Pro", perk: "Every video and short, no ads" },
 ];
 
 export const PLAN_LABELS = Object.fromEntries(PLANS.map((plan) => [plan.value, plan.label]));
@@ -12,7 +11,7 @@ export const PLAN_LABELS = Object.fromEntries(PLANS.map((plan) => [plan.value, p
 export function PlanBadge({ role }) {
   return (
     <span className={`plan-badge is-${role}`}>
-      {role === "member-pro" && <Crown size={12} strokeWidth={2} />}
+      {role === "pro" && <Crown size={12} strokeWidth={2} />}
       {PLAN_LABELS[role] || role}
     </span>
   );

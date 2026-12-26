@@ -1,4 +1,4 @@
-// Workspaces: one Studio for several projects. Each workspace has its own MySQL database (with the same
+// Workspaces: one Studio for several projects. Each workspace has its own PostgreSQL database (with the same
 // tables as the default one, empty) and its own media folder. The list lives in the default database,
 // each database URL encrypted with SECRETS_KEY, so a workspace is set up once and reconnects by itself.
 const crypto = require("node:crypto");
@@ -8,24 +8,13 @@ const store = require("./store");
 const variables = require("./variables");
 const { ensureReelWorkflows } = require("./reels");
 const { ensureTeraboxWorkflow } = require("./terabox");
+const { ensurePhotoSearchWorkflow } = require("./photoSearch");
 const { masterKey, encrypt, decrypt } = require("./secretBox");
+const { isPostgresUrl } = require("./site/pg");
 
 const { DEFAULT_ID, Workspace, defaultWorkspace } = context;
 
 const REGISTRY_TABLE = "studio_workspaces";
-const CREATE_REGISTRY = `
-CREATE TABLE IF NOT EXISTS ${REGISTRY_TABLE} (
-  id              VARCHAR(32)   NOT NULL,
-  name            VARCHAR(80)   NOT NULL,
-  database_url    TEXT          NOT NULL,
-  site_url        VARCHAR(255)  NOT NULL DEFAULT '',
-  blogsite_url    VARCHAR(255)  NOT NULL DEFAULT '',
-  account_pepper  TEXT          NULL,
-  created_at      TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  updated_at      TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
 const MAX_NAME = 80;
 const MAX_URL = 255;
 
@@ -48,40 +37,32 @@ function setupProblem() {
   return null;
 }
 
-// mysql2 rejects the ssl-mode parameter some hosts put in their URLs; TLS comes from MYSQL_CA_CERT / MYSQL_SSL.
-function connectionFor(databaseUrl) {
-  const url = new URL(databaseUrl);
-  url.searchParams.delete("ssl-mode");
-  return { uri: url.toString() };
-}
-
-function build({ id, name, databaseUrl, siteUrl, blogsiteUrl, accountPepper }) {
-  const workspace = new Workspace({ id, name, connection: connectionFor(databaseUrl), siteUrl, blogsiteUrl, accountPepper });
+function build({ id, name, databaseUrl, blogsiteUrl, accountPepper }) {
+  const workspace = new Workspace({ id, name, connection: { url: databaseUrl }, blogsiteUrl, accountPepper });
   workspace.databaseUrl = databaseUrl;
   return workspace;
 }
 
 function fromRow(row) {
   const key = masterKey();
-  const base = { id: row.id, name: row.name, siteUrl: row.site_url, blogsiteUrl: row.blogsite_url };
+  const base = { id: row.id, name: row.name, blogsiteUrl: row.blogsite_url };
+  const unavailable = (error) => Object.assign(new Workspace(base), { createdAt: row.created_at, error });
   try {
     if (!key) throw new Error("SECRETS_KEY is not set");
     const databaseUrl = decrypt(secretName(row.id, "database_url"), row.database_url, key);
+    if (!isPostgresUrl(databaseUrl)) return unavailable("It still points at a MySQL database. Enter the URL of its PostgreSQL database.");
     const accountPepper = row.account_pepper ? decrypt(secretName(row.id, "account_pepper"), row.account_pepper, key) : "";
     return Object.assign(build({ ...base, databaseUrl, accountPepper }), { createdAt: row.created_at });
   } catch (err) {
     console.error(`Workspace ${row.id} can't be opened: ${err.message}`);
-    return Object.assign(new Workspace(base), {
-      createdAt: row.created_at,
-      error: "Its database URL can't be decrypted with the current SECRETS_KEY. Enter it again.",
-    });
+    return unavailable("Its database URL can't be decrypted with the current SECRETS_KEY. Enter it again.");
   }
 }
 
 async function init() {
   if (!defaultWorkspace.connection) return;
-  await mainPool().query(CREATE_REGISTRY);
-  const [rows] = await mainPool().query(`SELECT * FROM ${REGISTRY_TABLE} ORDER BY created_at, id`);
+  await defaultWorkspace.run(() => db.ensureSchema());
+  const { rows } = await mainPool().query(`SELECT * FROM ${REGISTRY_TABLE} ORDER BY created_at, id`);
   registered.clear();
   for (const row of rows) registered.set(row.id, fromRow(row));
 }
@@ -122,9 +103,9 @@ function scope(pick) {
 
 function describeDatabase(connection) {
   if (!connection) return null;
-  if (!connection.uri) return { host: connection.host, name: connection.database };
+  if (!connection.url) return { host: connection.host, name: connection.database };
   try {
-    const url = new URL(connection.uri);
+    const url = new URL(connection.url);
     return { host: url.host, name: decodeURIComponent(url.pathname.replace(/^\//, "")) };
   } catch {
     return null;
@@ -136,7 +117,6 @@ function toPublic(workspace) {
     id: workspace.id,
     name: workspace.name,
     isDefault: workspace.isDefault,
-    siteUrl: workspace.siteUrl,
     blogsiteUrl: workspace.blogsiteUrl,
     database: describeDatabase(workspace.connection),
     hasAccountPepper: Boolean(workspace.accountPepper),
@@ -158,16 +138,17 @@ function slugify(value) {
     .replace(/-+$/g, "");
 }
 
-function uniqueId(name) {
+/** An id made from `name` that `isTaken` turns down for none. */
+function uniqueId(name, isTaken) {
   const base = slugify(name) || crypto.randomBytes(4).toString("hex");
   let id = base;
-  for (let n = 2; id === DEFAULT_ID || id === "ws" || registered.has(id); n += 1) id = `${base}-${n}`;
+  for (let n = 2; isTaken(id); n += 1) id = `${base}-${n}`;
   return id;
 }
 
-function cleanName(value) {
+function cleanName(value, what = "workspace") {
   const name = String(value ?? "").trim().replace(/\s+/g, " ");
-  if (!name) throw new WorkspaceError("Give the workspace a name.");
+  if (!name) throw new WorkspaceError(`Give the ${what} a name.`);
   if (name.length > MAX_NAME) throw new WorkspaceError(`Keep the name under ${MAX_NAME} characters.`);
   return name;
 }
@@ -178,10 +159,10 @@ function cleanDatabaseUrl(value) {
   try {
     url = new URL(text);
   } catch {
-    throw new WorkspaceError("Paste the database URL, e.g. mysql://user:password@host:3306/project_b");
+    throw new WorkspaceError("Paste the database URL, e.g. postgresql://user:password@host:5432/project_b");
   }
-  if (url.protocol !== "mysql:") throw new WorkspaceError("The database URL must start with mysql://");
-  if (!url.pathname.replace(/^\//, "")) throw new WorkspaceError("The database URL must end with the database name, e.g. …:3306/project_b");
+  if (!isPostgresUrl(text)) throw new WorkspaceError("The database URL must start with postgresql://");
+  if (!url.pathname.replace(/^\//, "")) throw new WorkspaceError("The database URL must end with the database name, e.g. …:5432/project_b");
   return text;
 }
 
@@ -192,13 +173,13 @@ function cleanSiteUrl(value, label) {
   return text;
 }
 
-// Server and database name as MySQL itself reports them, so two URLs for the same database match.
+// The server and database as PostgreSQL itself reports them, so two URLs for the same database match. Read afresh each
+// time, as a server's start time changes when it restarts.
 async function identityOf(workspace) {
-  if (workspace.locals.has("identity")) return workspace.locals.get("identity");
-  const [[row]] = await workspace.run(() => db.getPool().query("SELECT @@hostname AS host, @@port AS port, DATABASE() AS name"));
-  const identity = `${row.host}:${row.port}/${row.name}`;
-  workspace.locals.set("identity", identity);
-  return identity;
+  const { rows: [row] } = await workspace.run(() =>
+    db.getPool().query("SELECT pg_postmaster_start_time()::text AS started, current_setting('port') AS port, current_database() AS name, current_schema() AS schema")
+  );
+  return JSON.stringify(row);
 }
 
 async function checkNotInUse(workspace) {
@@ -215,43 +196,14 @@ async function checkNotInUse(workspace) {
   }
 }
 
-// The default database's tables, empty: link-gate's, the videos server's and Studio's own.
-async function copySchema(target) {
-  const statements = await defaultWorkspace.run(async () => {
-    const pool = db.getPool();
-    const [tables] = await pool.query(
-      "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME"
-    );
-    const created = [];
-    for (const { name } of tables) {
-      if (name === REGISTRY_TABLE) continue;
-      const [[row]] = await pool.query("SHOW CREATE TABLE ??", [name]);
-      created.push(row["Create Table"].replace(/^CREATE TABLE/, "CREATE TABLE IF NOT EXISTS").replace(/ AUTO_INCREMENT=\d+/, ""));
-    }
-    return created;
-  });
-
-  await target.run(async () => {
-    const connection = await db.getPool().getConnection();
-    try {
-      // Tables are created alphabetically, so a foreign key may name one that comes later.
-      await connection.query("SET FOREIGN_KEY_CHECKS = 0");
-      for (const sql of statements) await connection.query(sql);
-      await connection.query("SET FOREIGN_KEY_CHECKS = 1");
-    } finally {
-      connection.release();
-    }
-  });
-}
-
 async function prepare(workspace) {
   await checkNotInUse(workspace);
-  await copySchema(workspace);
   await workspace.run(async () => {
     await store.init();
     await variables.init();
     await ensureReelWorkflows(store);
     await ensureTeraboxWorkflow(store);
+    await ensurePhotoSearchWorkflow(store);
   });
   workspace.locals.set("ready", Promise.resolve());
 }
@@ -275,10 +227,9 @@ async function create(input = {}) {
   if (problem) throw new WorkspaceError(problem, 409);
   const name = cleanName(input.name);
   const fields = {
-    id: uniqueId(name),
+    id: uniqueId(name, (id) => id === DEFAULT_ID || id === "ws" || registered.has(id)),
     name,
     databaseUrl: cleanDatabaseUrl(input.databaseUrl),
-    siteUrl: cleanSiteUrl(input.siteUrl, "Videos site"),
     blogsiteUrl: cleanSiteUrl(input.blogsiteUrl, "Blogsite"),
     accountPepper: String(input.accountPepper ?? "").trim(),
   };
@@ -287,8 +238,8 @@ async function create(input = {}) {
     await prepare(workspace);
     const secrets = secretColumns(fields.id, fields);
     await mainPool().query(
-      `INSERT INTO ${REGISTRY_TABLE} (id, name, database_url, site_url, blogsite_url, account_pepper) VALUES (?, ?, ?, ?, ?, ?)`,
-      [fields.id, name, secrets.database_url, workspace.siteUrl, workspace.blogsiteUrl, secrets.account_pepper]
+      `INSERT INTO ${REGISTRY_TABLE} (id, name, database_url, blogsite_url, account_pepper) VALUES (?, ?, ?, ?, ?)`,
+      [fields.id, name, secrets.database_url, workspace.blogsiteUrl, secrets.account_pepper]
     );
   } catch (err) {
     await close(workspace);
@@ -312,7 +263,6 @@ async function update(id, input = {}) {
     id,
     name: input.name === undefined ? existing.name : cleanName(input.name),
     databaseUrl: newUrl ? cleanDatabaseUrl(newUrl) : existing.databaseUrl,
-    siteUrl: input.siteUrl === undefined ? existing.siteUrl : cleanSiteUrl(input.siteUrl, "Videos site"),
     blogsiteUrl: input.blogsiteUrl === undefined ? existing.blogsiteUrl : cleanSiteUrl(input.blogsiteUrl, "Blogsite"),
     accountPepper: input.clearAccountPepper ? "" : newPepper || existing.accountPepper,
   };
@@ -329,7 +279,6 @@ async function update(id, input = {}) {
   } else {
     Object.assign(workspace, {
       name: fields.name,
-      siteUrl: context.originOf(fields.siteUrl),
       blogsiteUrl: context.pathUrlOf(fields.blogsiteUrl),
       accountPepper: fields.accountPepper,
     });
@@ -337,8 +286,8 @@ async function update(id, input = {}) {
 
   const secrets = secretColumns(id, fields);
   await mainPool().query(
-    `UPDATE ${REGISTRY_TABLE} SET name = ?, database_url = ?, site_url = ?, blogsite_url = ?, account_pepper = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
-    [fields.name, secrets.database_url, workspace.siteUrl, workspace.blogsiteUrl, secrets.account_pepper, id]
+    `UPDATE ${REGISTRY_TABLE} SET name = ?, database_url = ?, blogsite_url = ?, account_pepper = ?, updated_at = NOW() WHERE id = ?`,
+    [fields.name, secrets.database_url, workspace.blogsiteUrl, secrets.account_pepper, id]
   );
   if (databaseChanged) {
     workspace.createdAt = existing.createdAt;
@@ -346,6 +295,26 @@ async function update(id, input = {}) {
     await close(existing);
   }
   return toPublic(workspace);
+}
+
+const pepperCheck = (pepper) => crypto.createHmac("sha256", pepper).update("account pepper check").digest("hex");
+
+/**
+ * Makes sure a server can run on `workspace`. Its members' logins are keyed with the account pepper, so a workspace
+ * that has members needs the one they were made with; one that no server has used yet gets a new one.
+ */
+async function ensurePepper(workspace) {
+  await ready(workspace);
+  const { rows: [row] } = await workspace.run(() => db.getPool().query("SELECT value FROM server_settings WHERE name = 'account_pepper_check'"));
+  if (workspace.accountPepper) {
+    if (row && row.value !== pepperCheck(workspace.accountPepper))
+      throw new WorkspaceError(`The account pepper saved for “${workspace.name}” isn't the one its members sign in with. Correct it first.`, 409);
+    return;
+  }
+  // The default workspace's settings are in .env; without a pepper there, its server uses its own.
+  if (workspace.isDefault) return;
+  if (row) throw new WorkspaceError(`“${workspace.name}” already has a server's account pepper, but it isn't saved here. Add it under Workspaces → Edit first.`, 409);
+  await update(workspace.id, { accountPepper: crypto.randomBytes(32).toString("hex") });
 }
 
 /** Takes the workspace off the list. Its database and media folder are left as they are. */
@@ -358,4 +327,4 @@ async function remove(id) {
   return true;
 }
 
-module.exports = { WorkspaceError, setupProblem, init, find, ready, scope, all, list, toPublic, create, update, remove };
+module.exports = { WorkspaceError, setupProblem, mainPool, cleanName, uniqueId, init, find, ready, scope, all, list, toPublic, create, update, ensurePepper, remove };

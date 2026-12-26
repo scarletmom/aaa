@@ -1,4 +1,4 @@
-// Creates the built-in workflows (Reel to post, Terabox) in the database that the given env file points at.
+// Creates the built-in workflows (Reel to post, Terabox, Photo Search) in the database that the given env file points at.
 //   npm run workflows:setup                          uses .env
 //   npm run workflows:setup -- --env .env.production uses another env file, e.g. production's
 // Existing workflows are left as they are, so running it again is safe.
@@ -25,6 +25,7 @@ async function main() {
   const store = require("../lib/store");
   const { ensureReelWorkflows } = require("../lib/reels");
   const { ensureTeraboxWorkflow } = require("../lib/terabox");
+  const { ensurePhotoSearchWorkflow } = require("../lib/photoSearch");
 
   const target = db.configured ? describeDatabase() : `files in ${path.resolve(process.env.DATA_DIR || path.join(__dirname, "..", "data"), "workflows")}`;
   console.log(`Env file: ${envFile}`);
@@ -34,8 +35,9 @@ async function main() {
     await store.init();
     const reels = await ensureReelWorkflows(store);
     const terabox = await ensureTeraboxWorkflow(store);
-    const created = [...reels.created, ...terabox.created];
-    const existing = [...reels.existing, ...terabox.existing];
+    const photoSearch = await ensurePhotoSearchWorkflow(store);
+    const created = [...reels.created, ...terabox.created, ...photoSearch.created];
+    const existing = [...reels.existing, ...terabox.existing, ...photoSearch.existing];
     for (const name of created) console.log(`  created  ${name}`);
     for (const name of existing) console.log(`  exists   ${name} (left unchanged)`);
     console.log(`\n${created.length} created, ${existing.length} already there.`);
@@ -49,12 +51,12 @@ function describeDatabase() {
   if (process.env.DATABASE_URL) {
     try {
       const url = new URL(process.env.DATABASE_URL);
-      return `MySQL ${url.hostname}${url.pathname}`;
+      return `PostgreSQL ${url.hostname}${url.pathname}`;
     } catch {
-      return "MySQL (DATABASE_URL)";
+      return "PostgreSQL (DATABASE_URL)";
     }
   }
-  return `MySQL ${process.env.MYSQL_HOST}/${process.env.MYSQL_DATABASE}`;
+  return `PostgreSQL ${process.env.POSTGRES_HOST}/${process.env.POSTGRES_DATABASE}`;
 }
 
 main().catch((err) => {

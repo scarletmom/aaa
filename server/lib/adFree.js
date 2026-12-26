@@ -5,7 +5,8 @@ const { ROLES } = require("./accounts");
 
 // The sites only ever see the public half, so a pass found or edited in the browser can't be forged into one.
 const AUDIENCE = "ad-free";
-const MAX_TTL_SECONDS = 7 * 24 * 60 * 60;
+// The site renews a pass on every page load, so this only bounds how long one outlives a plan that was taken away.
+const MAX_TTL_SECONDS = 24 * 60 * 60;
 
 const base64url = (buffer) => Buffer.from(buffer).toString("base64url");
 
@@ -32,15 +33,15 @@ const getKeys = () => (keys ||= deriveKeys());
 /** The public key (JWK) the sites check passes with; it goes in the blogsite's site.json as adFreeKey. */
 const publicKey = () => getKeys().publicJwk;
 
-/** A signed ad-free pass for a Member Pro account, or null for every other account. */
-function signPass(account) {
-  if (account.role !== ROLES.memberPro) return null;
+/** A signed ad-free pass for a Pro account, good only with a token of the same session, or null for every other account. */
+function signPass(account, sessionId) {
+  if (account.role !== ROLES.pro) return null;
   let ttl = MAX_TTL_SECONDS;
   if (account.proUntil) {
     ttl = Math.min(ttl, Math.floor((new Date(account.proUntil).getTime() - Date.now()) / 1000));
     if (ttl <= 0) return null;
   }
-  return jwt.sign({ sub: account.publicId }, getKeys().privateKey, { algorithm: "ES256", audience: AUDIENCE, expiresIn: ttl });
+  return jwt.sign({ sub: account.publicId, sid: sessionId }, getKeys().privateKey, { algorithm: "ES256", audience: AUDIENCE, expiresIn: ttl });
 }
 
 module.exports = { publicKey, signPass };

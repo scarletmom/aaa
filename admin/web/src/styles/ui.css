@@ -741,6 +741,110 @@
   margin-top: 4px;
 }
 
+/* ---- export dialogs and workflow import ---- */
+
+.dialog.transfer-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dialog.transfer-dialog.is-dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: -8px;
+}
+
+.transfer-dialog .dialog-text,
+.transfer-dialog .form-error,
+.transfer-dialog .dialog-actions {
+  margin-top: 0;
+}
+
+.transfer-dialog > .segmented {
+  align-self: flex-start;
+}
+
+.transfer-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 13px;
+}
+
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.pick-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.pick-list-head .check-row {
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pick-list-items {
+  display: grid;
+  gap: 2px 16px;
+  max-height: 340px;
+  padding: 8px 12px;
+  overflow-y: auto;
+}
+
+.pick-list-items.is-grid {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.pick-list-items .check-row {
+  min-width: 0;
+  min-height: 32px;
+}
+
+.pick-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  min-width: 0;
+}
+
+.pick-label {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pick-note {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.pick-note.is-problem {
+  color: var(--err-text);
+}
+
+.checkbox:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* ---- new category dialog ---- */
 
 .dialog.category-dialog {

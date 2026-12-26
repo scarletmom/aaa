@@ -8,26 +8,14 @@ const DEFAULT_ID = "default";
 
 const scope = new AsyncLocalStorage();
 
-function originOf(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return "";
-  try {
-    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return "";
-  }
-}
-
 // Kept with its path, as the blogsite may be served from a subfolder.
 const pathUrlOf = (raw) => (/^https?:\/\//i.test(String(raw || "").trim()) ? String(raw).trim().replace(/\/+$/, "") : "");
 
 class Workspace {
-  constructor({ id, name, connection, siteUrl, blogsiteUrl, accountPepper }) {
+  constructor({ id, name, connection, blogsiteUrl, accountPepper }) {
     this.id = id;
     this.name = name;
     this.connection = connection || null;
-    this.siteUrl = originOf(siteUrl);
     this.blogsiteUrl = pathUrlOf(blogsiteUrl);
     this.accountPepper = String(accountPepper || "").trim();
     this.dataDir = id === DEFAULT_ID ? DATA_DIR : path.join(DATA_DIR, "workspaces", id);
@@ -55,10 +43,10 @@ class Workspace {
 }
 
 function envConnection() {
-  const { DATABASE_URL, MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, MYSQL_DATABASE } = process.env;
-  if (DATABASE_URL) return { uri: DATABASE_URL };
-  if (MYSQL_HOST && MYSQL_USER && MYSQL_DATABASE)
-    return { host: MYSQL_HOST, port: Number(MYSQL_PORT) || 3306, user: MYSQL_USER, password: MYSQL_PASSWORD || "", database: MYSQL_DATABASE };
+  const { DATABASE_URL, POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DATABASE } = process.env;
+  if (DATABASE_URL) return { url: DATABASE_URL };
+  if (POSTGRES_HOST && POSTGRES_USER && POSTGRES_DATABASE)
+    return { host: POSTGRES_HOST, port: Number(POSTGRES_PORT) || 5432, user: POSTGRES_USER, password: POSTGRES_PASSWORD || "", database: POSTGRES_DATABASE };
   return null;
 }
 
@@ -66,11 +54,10 @@ const defaultWorkspace = new Workspace({
   id: DEFAULT_ID,
   name: process.env.SITE_NAME || "My website",
   connection: envConnection(),
-  siteUrl: process.env.SITE_URL,
   blogsiteUrl: process.env.BLOGSITE_URL,
   accountPepper: process.env.ACCOUNT_PEPPER,
 });
 
 const current = () => scope.getStore() || defaultWorkspace;
 
-module.exports = { DATA_DIR, DEFAULT_ID, Workspace, defaultWorkspace, current, originOf, pathUrlOf };
+module.exports = { DATA_DIR, DEFAULT_ID, Workspace, defaultWorkspace, current, pathUrlOf };

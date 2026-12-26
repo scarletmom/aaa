@@ -34,15 +34,9 @@ function toWorkflow(row) {
 // Same order linkproxy resolves in (by name), so both pick the same workflow for a URL.
 async function activeWorkflows() {
   if (cachedList && Date.now() - cachedList.loadedAt < LIST_TTL_MS) return cachedList.workflows;
-  try {
-    const [rows] = await getPool().query(
-      "SELECT id, name, slug, is_active, definition, updated_at FROM workflows WHERE is_active = 1 ORDER BY name ASC"
-    );
-    cachedList = { workflows: rows.map(toWorkflow), loadedAt: Date.now() };
-  } catch (err) {
-    if (err.code !== "ER_NO_SUCH_TABLE") throw err;
-    cachedList = { workflows: [], loadedAt: Date.now() };
-  }
+  const { rows } = await getPool().query("SELECT id, name, slug, is_active, definition, updated_at FROM workflows WHERE is_active");
+  const workflows = rows.map(toWorkflow).sort((a, b) => a.name.localeCompare(b.name));
+  cachedList = { workflows, loadedAt: Date.now() };
   return cachedList.workflows;
 }
 
@@ -128,19 +122,30 @@ async function playable({ realUrl, realUrlType = "player", runWorkflow = false }
   return resolve ? { resolve, episodes } : { source: url, qualities, episodes };
 }
 
+const bareUrl = (url) => String(url).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+
+/**
+ * Like `playable`, for a link the visitor must never get: `resolveUrl` hands back the link itself when no workflow
+ * matches it or one gives up on it, and here that is an error. `iframe` says the link leads to a page, not a stream.
+ */
+async function resolvedOnly(realUrl, { iframe = false } = {}) {
+  const isNew = (url) => Boolean(url) && bareUrl(url) !== bareUrl(realUrl);
+  const { url, resolve, ...lists } = await resolveUrl(realUrl);
+  const [qualities, episodes] = [lists.qualities, lists.episodes].map((list) => list.filter((item) => isNew(item.url)));
+  if (isNew(resolve)) return { resolve, episodes };
+  const source = [url, qualities[0]?.url].find(isNew);
+  if (!source) throw new Error(`no active Delivery workflow resolved ${realUrl}`);
+  return iframe ? { embed: source, episodes } : { source, qualities, episodes };
+}
+
 // A built-in workflow by its fixed id, switched on or not, cached like the active list.
 async function workflowById(id) {
   const hit = byIdCache.get(id);
   if (hit && Date.now() - hit.loadedAt < LIST_TTL_MS) return hit.workflow;
-  let workflow = null;
-  try {
-    const [rows] = await getPool().query("SELECT id, name, slug, is_active, definition, updated_at FROM workflows WHERE id = ?", [id]);
-    workflow = rows[0] ? toWorkflow(rows[0]) : null;
-  } catch (err) {
-    if (err.code !== "ER_NO_SUCH_TABLE") throw err;
-  }
+  const { rows } = await getPool().query("SELECT id, name, slug, is_active, definition, updated_at FROM workflows WHERE id = ?", [id]);
+  const workflow = rows[0] ? toWorkflow(rows[0]) : null;
   byIdCache.set(id, { workflow, loadedAt: Date.now() });
   return workflow;
 }
 
-module.exports = { playable, resolveUrl, workflowById, run };
+module.exports = { playable, resolvedOnly, resolveUrl, workflowById, run };

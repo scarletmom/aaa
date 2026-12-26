@@ -2,13 +2,13 @@ const { HTTP_URL, InputError } = require("./inputs");
 const { readCsv, parseCreatedAt } = require("./csv");
 const { parseDuration } = require("./media");
 const shorts = require("./shorts");
-const { categoryLookup } = require("./postImport");
+const { categoryLookup, parseSwitch } = require("./postImport");
 const categories = require("./categories");
 const { createThumbnailUploads } = require("./thumbnailUploads");
 
 const thumbnailUploads = createThumbnailUploads({ name: "shorts", replaceThumbnail: shorts.replaceThumbnail });
 
-const FIELDS = ["remoteId", "title", "videoUrl", "thumbnail", "duration", "category", "createdAt"];
+const FIELDS = ["remoteId", "title", "videoUrl", "thumbnail", "duration", "category", "createdAt", "accessLevel", "enabled"];
 const HEADER_NAMES = {
   remoteId: ["id", "remote_id", "key", "video_id"],
   title: ["title", "name", "file_name"],
@@ -17,6 +17,8 @@ const HEADER_NAMES = {
   duration: ["duration", "length", "duration_seconds"],
   category: ["category", "category_name", "category_id"],
   createdAt: ["created_at", "created", "date", "upload_date", "uploaded_at", "published_at"],
+  accessLevel: ["access_level"],
+  enabled: ["enabled"],
 };
 const MAX_SOURCE = 64;
 
@@ -29,10 +31,13 @@ function shortOf(cells, read, categoryIdOf) {
   const durationText = cell("duration", 12);
   const categoryText = cell("category", 100);
   const createdText = cell("createdAt", 40);
+  const accessText = cell("accessLevel", 16).toLowerCase();
+  const enabledText = cell("enabled", 16);
 
   const durationSeconds = parseDuration(durationText);
   const categoryId = categoryIdOf(categoryText);
   const createdAt = parseCreatedAt(createdText);
+  const enabled = parseSwitch(enabledText, true);
 
   if (remoteId.length > 128) return { error: "id is longer than 128 characters" };
   if (!title) return { error: "title is empty" };
@@ -44,8 +49,10 @@ function shortOf(cells, read, categoryIdOf) {
   if (Number.isNaN(durationSeconds)) return { error: `duration “${durationText}” isn't seconds, m:ss or h:mm:ss` };
   if (categoryId === false && /^\d+$/.test(categoryText)) return { error: `no category has the id ${categoryText}` };
   if (createdAt === false) return { error: `created_at “${createdText}” isn't a date like 2026-11-28 14:30:00 or a Unix timestamp` };
+  if (accessText && !["free", "pro"].includes(accessText)) return { error: `access_level “${accessText}” must be free or pro` };
+  if (enabled === null) return { error: `enabled “${enabledText}” isn't yes or no` };
   const newCategory = categoryId === false ? categoryText : "";
-  return { short: { remoteId, title, videoUrl, thumbnail, durationSeconds, categoryId: newCategory ? null : categoryId, createdAt }, newCategory };
+  return { short: { remoteId, title, videoUrl, thumbnail, durationSeconds, categoryId: newCategory ? null : categoryId, createdAt, free: accessText === "free", enabled }, newCategory };
 }
 
 function duplicateReason(short, inFile, taken) {
@@ -59,8 +66,8 @@ function duplicateReason(short, inFile, taken) {
 }
 
 /**
- * Adds a short for each CSV record (id, title, video_url, thumbnail, duration, category, created_at), at the top of
- * the list in the file's order. `id` is the short's id in `source` (e.g. the API it came from) and is optional;
+ * Adds a short for each CSV record (id, title, video_url, thumbnail, duration, category, created_at, access_level,
+ * enabled), at the top of the list in the file's order. `id` is the short's id in `source` (e.g. the API it came from) and is optional;
  * rows whose id was already imported from that source, or whose video_url is already used, are skipped.
  * A blank duration stays blank, and thumbnails are kept as given.
  */

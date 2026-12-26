@@ -2,76 +2,6 @@ const { getPool } = require("./db");
 const { config } = require("./config");
 const geoip = require("./geoip");
 
-const CREATE_VISITS = `
-CREATE TABLE IF NOT EXISTS visits (
-  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  created_at       TIMESTAMP(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  site             VARCHAR(16)     NOT NULL,
-  path             VARCHAR(512)    NULL,
-  referrer         VARCHAR(512)    NULL,
-  visitor_id       VARCHAR(32)     NULL,
-  account_id       CHAR(64)        NULL,
-  ip               VARCHAR(45)     NOT NULL,
-  country_code     CHAR(2)         NULL,
-  country          VARCHAR(80)     NULL,
-  region           VARCHAR(120)    NULL,
-  city             VARCHAR(120)    NULL,
-  postal           VARCHAR(20)     NULL,
-  latitude         DECIMAL(8,5)    NULL,
-  longitude        DECIMAL(8,5)    NULL,
-  accuracy_km      SMALLINT UNSIGNED NULL,
-  timezone         VARCHAR(64)     NULL,
-  asn              INT UNSIGNED    NULL,
-  isp              VARCHAR(255)    NULL,
-  connection_type  VARCHAR(16)     NULL,
-  downlink_mbps    DECIMAL(6,2)    NULL,
-  rtt_ms           SMALLINT UNSIGNED NULL,
-  device           VARCHAR(16)     NULL,
-  os               VARCHAR(40)     NULL,
-  browser          VARCHAR(40)     NULL,
-  user_agent       VARCHAR(512)    NULL,
-  language         VARCHAR(35)     NULL,
-  screen           VARCHAR(20)     NULL,
-  client_timezone  VARCHAR(64)     NULL,
-  load_id          CHAR(16)        NULL,
-  ad_blocked       TINYINT(1)      NULL,
-  PRIMARY KEY (id),
-  KEY idx_visits_created (created_at),
-  KEY idx_visits_site_created (site, created_at),
-  KEY idx_visits_ip (ip),
-  KEY idx_visits_account (account_id, created_at),
-  KEY idx_visits_visitor (visitor_id),
-  KEY idx_visits_load (load_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
-// One row per page load where the browser blocked ads.
-const CREATE_ADBLOCK_VISITS = `
-CREATE TABLE IF NOT EXISTS adblock_visits (
-  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  created_at       TIMESTAMP(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  site             VARCHAR(16)     NOT NULL,
-  path             VARCHAR(512)    NULL,
-  visitor_id       VARCHAR(32)     NULL,
-  account_id       CHAR(64)        NULL,
-  ip               VARCHAR(45)     NOT NULL,
-  country_code     CHAR(2)         NULL,
-  country          VARCHAR(80)     NULL,
-  region           VARCHAR(120)    NULL,
-  city             VARCHAR(120)    NULL,
-  isp              VARCHAR(255)    NULL,
-  device           VARCHAR(16)     NULL,
-  os               VARCHAR(40)     NULL,
-  browser          VARCHAR(40)     NULL,
-  brave            TINYINT(1)      NOT NULL DEFAULT 0,
-  network_blocked  TINYINT(1)      NOT NULL DEFAULT 0,
-  cosmetic_blocked TINYINT(1)      NOT NULL DEFAULT 0,
-  PRIMARY KEY (id),
-  KEY idx_adblock_created (created_at),
-  KEY idx_adblock_site_created (site, created_at),
-  KEY idx_adblock_account (account_id, created_at),
-  KEY idx_adblock_visitor (visitor_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
 const str = (value, max) => {
   const text = typeof value === "string" ? value.trim() : "";
   return text ? text.slice(0, max) : null;
@@ -114,29 +44,9 @@ function parseUserAgent(ua) {
   return { device, os: match(SYSTEMS), browser: match(BROWSERS) };
 }
 
-// Tables made before visits were linked to accounts, or to ad blocker checks, lack these.
-const ADDED = [
-  ["ALTER TABLE visits ADD COLUMN account_id CHAR(64) NULL AFTER visitor_id", "ER_DUP_FIELDNAME"],
-  ["ALTER TABLE visits ADD KEY idx_visits_account (account_id, created_at)", "ER_DUP_KEYNAME"],
-  ["ALTER TABLE visits ADD KEY idx_visits_visitor (visitor_id)", "ER_DUP_KEYNAME"],
-  ["ALTER TABLE visits ADD COLUMN load_id CHAR(16) NULL", "ER_DUP_FIELDNAME"],
-  ["ALTER TABLE visits ADD COLUMN ad_blocked TINYINT(1) NULL", "ER_DUP_FIELDNAME"],
-  ["ALTER TABLE visits ADD KEY idx_visits_load (load_id)", "ER_DUP_KEYNAME"],
-];
-
 const LOAD_ID = /^[0-9a-f]{16}$/;
 
-async function ensureTable() {
-  await getPool().query(CREATE_VISITS);
-  await getPool().query(CREATE_ADBLOCK_VISITS);
-  for (const [sql, alreadyThere] of ADDED) {
-    await getPool()
-      .query(sql)
-      .catch((err) => {
-        if (err.code !== alreadyThere) throw err;
-      });
-  }
-}
+const insert = (table, row) => getPool().query(`INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES ?`, [[Object.values(row)]]);
 
 /** `accountId` is the signed-in member's public id, already checked against a live session by the caller. */
 async function record({ site, ip, userAgent, body, accountId = null }) {
@@ -163,7 +73,7 @@ async function record({ site, ip, userAgent, body, accountId = null }) {
     isp: geo.isp,
     connection_type: str(connection.effectiveType, 16),
     downlink_mbps: num(connection.downlink, 0, 9999),
-    rtt_ms: num(connection.rtt, 0, 65535),
+    rtt_ms: Number.isFinite(connection.rtt) ? num(Math.round(connection.rtt), 0, 65535) : null,
     device: ua.device,
     os: ua.os,
     browser: ua.browser,
@@ -174,7 +84,7 @@ async function record({ site, ip, userAgent, body, accountId = null }) {
     load_id: LOAD_ID.test(body.loadId || "") ? body.loadId : null,
     ad_blocked: typeof body.adBlocked === "boolean" ? body.adBlocked : null,
   };
-  await getPool().query("INSERT INTO visits SET ?", [row]);
+  await insert("visits", row);
 }
 
 const MARK_RETRY_MS = 3000;
@@ -183,8 +93,8 @@ const MARK_RETRY_MS = 3000;
 async function markLoad(site, loadId, blocked) {
   const mark = () =>
     getPool().query("UPDATE visits SET ad_blocked = ? WHERE load_id = ? AND site = ? AND ad_blocked IS NULL", [blocked, loadId, site]);
-  const [result] = await mark();
-  if (result.affectedRows === 0) {
+  const result = await mark();
+  if (result.rowCount === 0) {
     setTimeout(() => mark().catch((err) => console.error(`ad blocker mark failed: ${err.message}`)), MARK_RETRY_MS).unref();
   }
 }
@@ -215,17 +125,16 @@ async function recordAdBlock({ site, ip, userAgent, body, accountId = null }) {
     network_blocked: body.network === true,
     cosmetic_blocked: body.cosmetic === true,
   };
-  await getPool().query("INSERT INTO adblock_visits SET ?", [row]);
+  await insert("adblock_visits", row);
 }
 
 async function purge() {
   for (const table of ["visits", "adblock_visits"]) {
-    await getPool().query(`DELETE FROM ${table} WHERE created_at < NOW() - INTERVAL ? DAY`, [config.visitRetentionDays]);
+    await getPool().query(`DELETE FROM ${table} WHERE created_at < NOW() - make_interval(days => ?)`, [config.visitRetentionDays]);
   }
 }
 
-async function start() {
-  await ensureTable();
+function start() {
   const clean = () => purge().catch((err) => console.error(`visit purge failed: ${err.message}`));
   clean();
   setInterval(clean, 24 * 60 * 60 * 1000).unref();

@@ -1,0 +1,33 @@
+{
+  "name": "iplays-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "iplays.link: the videos app and its blog (Next.js, TypeScript, Tailwind CSS). The player and Telegram Mini App are static pages in static-src/, served beside it.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/sync-static.ts dev && next dev --port 5174",
+    "build": "node scripts/sync-static.ts build && next build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "preview": "python3 -m http.server 8080 --directory out"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2",
+    "dodopayments-checkout": "2.3.0",
+    "lucide-react": "1.71.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "javascript-obfuscator": "^4.2.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  }
+}

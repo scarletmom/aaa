@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="../">
+  <script src="assets/js/query-parser.js"></script>
+  <script>
+    // Plain links open on the Player page (/play/). What stays here: this page inside another (embed=1), and rich links
+    // (endpoint=), which show their own title, chapters and episodes. embed=1 leaves the ads to the page around the
+    // player, so it only counts inside a page of this site.
+    window.LedgerEmbedded = (function () {
+      if (!/[?&]embed=1(&|$)/.test((window.LedgerQuery || '').replace(/[?&](endpoint|url)=[^]*$/, ''))) return false;
+      try { return window.parent !== window && window.parent.location.origin === location.origin; } catch (e) { return false; }
+    })();
+    if (!window.LedgerEmbedded && !/[?&](?:endpoint=|type=fetch(?:&|$))/.test(window.LedgerQuery || '')) location.replace(new URL('play/' + (window.LedgerQuery || '') + location.hash, document.baseURI));
+  </script>
+  <script>
+    // Embedded, only the player shows, and the page around it loads the ad tag itself.
+    // Resolves to whether this visitor gets ads; app.js then checks that nothing blocks them.
+    window.LedgerWithAds = (function () {
+      if (window.LedgerEmbedded) {
+        document.documentElement.classList.add('is-embed');
+        return Promise.resolve(false);
+      }
+      function loadAds() {
+        var tag = document.createElement('script');
+        tag.src = 'https://quge5.com/88/tag.min.js';
+        tag.async = true;
+        tag.setAttribute('data-zone', '308861');
+        tag.setAttribute('data-cfasync', 'false');
+        document.head.appendChild(tag);
+        return true;
+      }
+      function bytes(value) {
+        return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+      }
+      function json(value) {
+        return JSON.parse(new TextDecoder().decode(bytes(value)));
+      }
+      function sessionIdOf(token) {
+        try { return json(String(token).split('.')[1]).sid || ''; } catch (e) { return ''; }
+      }
+      // Whether the session's ad-free pass was signed by the server for this account and this very sign-in.
+      function checksOut(session, key) {
+        try {
+          var pass = String(session.adFree).split('.');
+          var claims = json(pass[1]);
+          var sid = sessionIdOf(session.token);
+          if (json(pass[0]).alg !== 'ES256' || claims.aud !== 'ad-free' || claims.sub !== session.id || !sid || claims.sid !== sid || !(claims.exp * 1000 > Date.now())) return Promise.resolve(false);
+          return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, bytes(pass[2]), new TextEncoder().encode(pass[0] + '.' + pass[1]));
+        } catch (e) {
+          return Promise.resolve(false);
+        }
+      }
+      // The stored role is editable, so it never counts: only a pass does (as in web/src/lib/adFree.ts).
+      var session = null;
+      try { session = JSON.parse(localStorage.getItem('iplays-session') || 'null'); } catch (e) { /* show ads */ }
+      if (!session || typeof session.adFree !== 'string' || !window.crypto || !crypto.subtle) return Promise.resolve(loadAds());
+      return fetch(new URL('../data/site.json', location.href), { cache: 'no-cache' })
+        .then(function (response) { return response.json(); })
+        .then(function (site) {
+          return crypto.subtle.importKey('jwk', site.adFreeKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']).then(function (key) {
+            return checksOut(session, key).then(function (adFree) {
+              if (adFree || !site.apiUrl) return adFree;
+              // It may only be old: ask the server for a current one before showing ads.
+              return fetch(site.apiUrl.replace(/\/+$/, '') + '/api/account', { headers: { Authorization: 'Bearer ' + session.token }, credentials: 'omit' })
+                .then(function (response) { return response.ok ? response.json() : null; })
+                .then(function (fresh) { return Boolean(fresh && fresh.adFree) && checksOut(fresh, key); });
+            });
+          });
+        })
+        .then(function (adFree) { return adFree ? false : loadAds(); }, loadAds);
+    })();
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Player | iplays.link</title>
+  <script>
+    (function () {
+      var theme = 'light';
+      try {
+        theme = localStorage.getItem('ledger-theme') ||
+          (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (e) {}
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..800&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="site-header"></div>
+  <main id="main" class="container" tabindex="-1">
+    <p class="loading">Loading…</p>
+  </main>
+  <script src="assets/js/player.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

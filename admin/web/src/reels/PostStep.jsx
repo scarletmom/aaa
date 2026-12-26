@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ImageUp, RefreshCw, Save } from "lucide-react";
 import { api } from "../lib/api.js";
-import { loadSite, publicPostUrl, uniqueTag } from "../lib/content.js";
+import { loadSite, blogsitePostUrl, uniqueTag } from "../lib/content.js";
 import { failureMessage, fieldErrors, runReelStep } from "../lib/reels.js";
 import { useBackLock } from "./useBackLock.js";
 import { Button, TextInput, Tip } from "../ui/controls.jsx";
@@ -74,7 +74,7 @@ export default function PostStep({ draft, update, go, lockBack }) {
       });
       const postTag = post.postTag || post.tag || form.postTag;
       if (!postTag) throw new Error("The post workflow finished but returned no postTag.");
-      const link = post.viewUrl || publicPostUrl(site.siteUrl, postTag);
+      const link = post.shareUrl || post.viewUrl || blogsitePostUrl(site.blogsiteUrl, postTag);
       update({
         post: { postTag, title: post.title || form.title, link },
         share: { message: post.title || form.title, linkName: "Watch now", linkUrl: link, sent: false },
@@ -166,7 +166,7 @@ export default function PostStep({ draft, update, go, lockBack }) {
               }
             >
               <div className="field-box text-input prefixed">
-                <span className="mono muted">/r/</span>
+                <span className="mono muted">/videos/?v=</span>
                 <input
                   id="postTag"
                   className="mono"
@@ -191,7 +191,7 @@ export default function PostStep({ draft, update, go, lockBack }) {
               <strong className="reel-preview-title">{form.title || "Untitled"}</strong>
               <span className="preview-link">
                 <span className="mono">
-                  {(site.siteUrl || "").replace(/^https?:\/\//, "")}/r/{form.postTag || "…"}
+                  {(site.blogsiteUrl || "").replace(/^https?:\/\//, "")}/videos/?v={form.postTag || "…"}
                 </span>
               </span>
             </div>

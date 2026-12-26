@@ -1,4 +1,5 @@
 const { getPool } = require("./db");
+const shareLinks = require("./shareLinks");
 const thumbnailSizes = require("./thumbnailSizes");
 
 const TAG_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
@@ -6,74 +7,9 @@ const LIST_TTL_MS = 60 * 1000;
 const COLUMNS = `r.post_tag, r.title, r.thumbnail, r.description, r.real_url, r.real_url_type, r.run_workflow, r.access_level, r.preview_tag,
   r.views, r.duration_seconds, r.created_at, r.category_id, c.name AS category_name, c.avatar AS category_avatar, c.is_pro AS category_pro,
   ${thumbnailSizes.smallColumn()},
-  ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small`;
+  ${thumbnailSizes.smallOf("c.avatar")} AS category_avatar_small, ${shareLinks.codeColumn("video", "r.post_tag")}`;
 
 const isValidTag = (tag) => typeof tag === "string" && TAG_PATTERN.test(tag);
-
-// linkproxy adds these columns too; whichever starts first on an older database creates them. The defaults
-// keep existing posts as they were: Player posts, Iframe posts shown without running a workflow, and free to watch.
-// access_level is 'default' (the category decides), 'free' or 'pro'; preview_tag names a Pro video's free version.
-const ADDED_COLUMNS = {
-  resources: [
-    ["real_url_type", "VARCHAR(8) NOT NULL DEFAULT 'player' AFTER real_url"],
-    ["run_workflow", "TINYINT(1) NOT NULL DEFAULT 0 AFTER real_url_type"],
-    ["access_level", "VARCHAR(8) NOT NULL DEFAULT 'default' AFTER run_workflow"],
-    ["preview_tag", "VARCHAR(64) NULL AFTER access_level"],
-  ],
-  categories: [["is_pro", "TINYINT(1) NOT NULL DEFAULT 0"]],
-};
-
-let schemaReady = null;
-
-// Every category a post is in; resources.category_id stays its main one. linkproxy creates the same table. post_tag
-// takes the collation of resources.post_tag so the two compare in joins.
-async function createCategoryLinks() {
-  const [[column]] = await getPool().query(
-    `SELECT CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation FROM information_schema.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resources' AND COLUMN_NAME = 'post_tag'`
-  );
-  const name = (value, fallback) => (/^\w+$/.test(value || "") ? value : fallback);
-  await getPool().query(`
-    CREATE TABLE IF NOT EXISTS resource_categories (
-      post_tag     VARCHAR(64) CHARACTER SET ${name(column?.charset, "utf8mb4")} COLLATE ${name(column?.collation, "utf8mb4_unicode_ci")} NOT NULL,
-      category_id  INT NOT NULL,
-      position     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-      PRIMARY KEY (post_tag, category_id),
-      KEY ix_resource_categories_category (category_id)
-    ) ENGINE=InnoDB`);
-  await getPool().query(
-    "INSERT IGNORE INTO resource_categories (post_tag, category_id, position) SELECT post_tag, category_id, 0 FROM resources WHERE category_id IS NOT NULL"
-  );
-}
-
-function ensureSchema() {
-  schemaReady ||= (async () => {
-    await addColumns();
-    await createCategoryLinks();
-  })().catch((err) => {
-    schemaReady = null;
-    throw err;
-  });
-  return schemaReady;
-}
-
-async function addColumns() {
-  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
-    const [rows] = await getPool().query(
-      "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
-      [table]
-    );
-    const present = new Set(rows.map((row) => row.name));
-    for (const [name, definition] of columns) {
-      if (present.has(name)) continue;
-      await getPool()
-        .query(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`)
-        .catch((err) => {
-          if (err.code !== "ER_DUP_FIELDNAME") throw err;
-        });
-    }
-  }
-}
 
 function slugify(value) {
   return String(value ?? "")
@@ -94,6 +30,7 @@ function toVideo(row, links = []) {
   const categories = main ? [main, ...links.filter((category) => category.id !== main.id)] : links;
   return {
     tag: row.post_tag,
+    shareCode: row.share_code || "",
     title: row.title,
     thumbnail: row.thumbnail || "",
     thumbnailSmall: row.thumbnail_small || "",
@@ -147,22 +84,21 @@ function publicVideo({ realUrl, realUrlType, runWorkflow, accessLevel, previewTa
   return { ...video, preview: freeVersion ? { durationSeconds: freeVersion.durationSeconds } : null };
 }
 
-const canPlay = (video, member) => !video.pro || member?.role === "member-pro";
+const canPlay = (video, member) => !video.pro || member?.role === "pro";
 
 // Edits made in linkproxy show up within LIST_TTL_MS. A failed refresh keeps serving the old list.
 let cached = null;
 let loading = null;
 
 async function loadEnabled() {
-  await Promise.all([ensureSchema(), thumbnailSizes.ensureTable()]);
-  const [[rows], [links]] = await Promise.all([
+  const [{ rows }, { rows: links }] = await Promise.all([
     getPool().query(
       `SELECT ${COLUMNS} FROM resources r LEFT JOIN categories c ON c.id = r.category_id ${thumbnailSizes.join("r.thumbnail")}
-       WHERE r.is_enabled = 1 ORDER BY r.sort_order ASC, r.created_at DESC`
+       WHERE r.is_enabled ORDER BY r.sort_order ASC, r.created_at DESC`
     ),
     getPool().query(
       `SELECT rc.post_tag, c.id, c.name, c.avatar, c.is_pro, ${thumbnailSizes.smallOf("c.avatar")} AS avatar_small
-       FROM resource_categories rc JOIN categories c ON c.id = rc.category_id ORDER BY rc.position ASC, c.name ASC`
+       FROM resource_categories rc JOIN categories c ON c.id = rc.category_id ORDER BY rc.position ASC, LOWER(c.name) ASC`
     ),
   ]);
   const byTag = new Map();
@@ -202,6 +138,13 @@ async function listEnabled() {
 async function get(tag) {
   if (!isValidTag(tag)) return null;
   return (await loadAll()).find((video) => video.tag === tag) || null;
+}
+
+/** Reads the list again when it doesn't have `tag` yet, so a video just added opens at once. */
+async function ensureListed(tag) {
+  if (await get(tag)) return;
+  if (cached) cached.loadedAt = 0;
+  await loadAll();
 }
 
 const PAGE_SIZE = 40;
@@ -252,9 +195,8 @@ function pageOf(all, { page, pageSize, q, channel, category } = {}, ordered = al
   };
 }
 
-// updated_at is pinned so a view doesn't look like an edit in the admin.
 async function addView(tag) {
-  await getPool().query("UPDATE resources SET views = views + 1, updated_at = updated_at WHERE post_tag = ?", [tag]);
+  await getPool().query("UPDATE resources SET views = views + 1 WHERE post_tag = ?", [tag]);
 }
 
-module.exports = { listEnabled, get, pageOf, addView, publicVideo, canPlay, isValidTag };
+module.exports = { listEnabled, get, ensureListed, pageOf, addView, publicVideo, canPlay, isValidTag };

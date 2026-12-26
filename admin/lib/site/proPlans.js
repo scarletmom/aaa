@@ -1,37 +1,5 @@
-const { getPool, transaction, oncePerDatabase } = require("./db");
+const { getPool, transaction } = require("./db");
 const { InputError, trim, isOn } = require("./inputs");
-
-// The videos server creates the same table and seeds the same plans; whichever starts first on a database does it.
-const CREATE_PRO_PLANS = `
-CREATE TABLE IF NOT EXISTS pro_plans (
-  id               VARCHAR(16)   NOT NULL,
-  name             VARCHAR(40)   NOT NULL,
-  amount           INT UNSIGNED  NOT NULL,
-  original_amount  INT UNSIGNED  NULL,
-  days             INT UNSIGNED  NULL,
-  badge            VARCHAR(24)   NOT NULL DEFAULT '',
-  is_featured      TINYINT(1)    NOT NULL DEFAULT 0,
-  is_enabled       TINYINT(1)    NOT NULL DEFAULT 1,
-  sort_order       INT           NOT NULL DEFAULT 0,
-  updated_at       TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
-const DEFAULT_PLANS = [
-  ["month", "1 month", 159, null, 30, "", 0, 0],
-  ["quarter", "3 months", 299, null, 90, "", 0, 1],
-  ["lifetime", "Lifetime", 999, null, null, "Best value", 1, 2],
-];
-
-const ensureTable = oncePerDatabase(async () => {
-  await getPool().query(CREATE_PRO_PLANS);
-  const [rows] = await getPool().query("SELECT 1 FROM pro_plans LIMIT 1");
-  if (rows.length) return;
-  await getPool().query(
-    "INSERT IGNORE INTO pro_plans (id, name, amount, original_amount, days, badge, is_featured, sort_order) VALUES ?",
-    [DEFAULT_PLANS]
-  );
-});
 
 const MAX_PLANS = 8;
 const MAX_CENTS = 100000;
@@ -50,8 +18,7 @@ const toPlan = (row) => ({
 });
 
 async function list() {
-  await ensureTable();
-  const [rows] = await getPool().query("SELECT * FROM pro_plans ORDER BY sort_order, id");
+  const { rows } = await getPool().query("SELECT * FROM pro_plans ORDER BY sort_order, id");
   return rows.map(toPlan);
 }
 
@@ -114,17 +81,16 @@ function plansInput(body) {
  */
 async function replaceAll(body) {
   const plans = plansInput(body);
-  await ensureTable();
-  await transaction(async (connection) => {
-    await connection.query("DELETE FROM pro_plans WHERE id NOT IN (?)", [plans.map((plan) => plan.id)]);
+  await transaction(async (tx) => {
+    await tx.query("DELETE FROM pro_plans WHERE id <> ALL(?)", [plans.map((plan) => plan.id)]);
     for (const [index, plan] of plans.entries()) {
-      await connection.query(
+      await tx.query(
         `INSERT INTO pro_plans (id, name, amount, original_amount, days, badge, is_featured, is_enabled, sort_order)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name), amount = VALUES(amount), original_amount = VALUES(original_amount),
-           days = VALUES(days), badge = VALUES(badge), is_featured = VALUES(is_featured), is_enabled = VALUES(is_enabled),
-           sort_order = VALUES(sort_order)`,
-        [plan.id, plan.name, plan.amount, plan.originalAmount, plan.days, plan.badge, plan.featured ? 1 : 0, plan.enabled ? 1 : 0, index]
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, amount = EXCLUDED.amount, original_amount = EXCLUDED.original_amount,
+           days = EXCLUDED.days, badge = EXCLUDED.badge, is_featured = EXCLUDED.is_featured, is_enabled = EXCLUDED.is_enabled,
+           sort_order = EXCLUDED.sort_order, updated_at = NOW()`,
+        [plan.id, plan.name, plan.amount, plan.originalAmount, plan.days, plan.badge, plan.featured, plan.enabled, index]
       );
     }
   });

@@ -7,30 +7,12 @@ const RECENT_LIMIT = 20;
 const MAX_DRAFT_BYTES = 2 * 1024 * 1024;
 const MAX_URL_LENGTH = 2048;
 
-const CREATE_TABLE = `
-CREATE TABLE IF NOT EXISTS reel_drafts (
-  id          VARCHAR(32)    NOT NULL,
-  reel_key    VARCHAR(191)   NOT NULL,
-  reel_url    VARCHAR(2048)  NOT NULL,
-  title       VARCHAR(255)   NOT NULL DEFAULT '',
-  thumbnail   VARCHAR(2048)  NOT NULL DEFAULT '',
-  stage       VARCHAR(16)    NOT NULL DEFAULT 'frame',
-  draft       MEDIUMTEXT     NOT NULL,
-  created_at  TIMESTAMP(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  updated_at  TIMESTAMP(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_reel_drafts_key (reel_key),
-  KEY ix_reel_drafts_updated (updated_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
 class DraftError extends Error {
   constructor(message, status = 400) {
     super(message);
     this.status = status;
   }
 }
-
-const ensureTable = db.oncePerDatabase(() => Promise.all([db.getPool().query(CREATE_TABLE), thumbnailSizes.ensureTable()]));
 
 // The same reel shared as /reel/, /reels/ or /p/, with or without tracking parameters, is one draft.
 function reelKey(url) {
@@ -94,22 +76,19 @@ const rowSummary = (row) => ({
 });
 
 async function recent() {
-  await ensureTable();
-  const [rows] = await db
+  const { rows } = await db
     .getPool()
     .query(`SELECT ${SUMMARY_COLUMNS} FROM reel_drafts ORDER BY updated_at DESC LIMIT ?`, [RECENT_LIMIT]);
   return rows.map(rowSummary);
 }
 
 async function get(id) {
-  await ensureTable();
-  const [rows] = await db.getPool().query("SELECT * FROM reel_drafts WHERE id = ?", [String(id)]);
+  const { rows } = await db.getPool().query("SELECT * FROM reel_drafts WHERE id = ?", [String(id)]);
   return rows[0] ? { ...rowSummary(rows[0]), draft: JSON.parse(rows[0].draft) } : null;
 }
 
 async function findByUrl(url) {
-  await ensureTable();
-  const [rows] = await db.getPool().query(`SELECT ${SUMMARY_COLUMNS} FROM reel_drafts WHERE reel_key = ?`, [reelKey(url)]);
+  const { rows } = await db.getPool().query(`SELECT ${SUMMARY_COLUMNS} FROM reel_drafts WHERE reel_key = ?`, [reelKey(url)]);
   return rows[0] ? rowSummary(rows[0]) : null;
 }
 
@@ -121,9 +100,8 @@ async function start(reelUrl, { media, video } = {}) {
     throw new DraftError("media must list at least one item with a url");
   if (video != null && (typeof video !== "object" || !video.url)) throw new DraftError("video.url is required");
   const key = reelKey(reelUrl);
-  await ensureTable();
-  return db.transaction(async (connection) => {
-    const [rows] = await connection.query("SELECT id, draft FROM reel_drafts WHERE reel_key = ? FOR UPDATE", [key]);
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query("SELECT id, draft FROM reel_drafts WHERE reel_key = ? FOR UPDATE", [key]);
     const saved = rows[0] ? JSON.parse(rows[0].draft) : null;
     const fresh = { reelUrl, media, video: video || null };
     const draft = saved && !saved.post ? { ...saved, ...fresh } : fresh;
@@ -131,12 +109,12 @@ async function start(reelUrl, { media, video } = {}) {
     const { title, thumbnail, stage } = summaryOf(draft);
     const id = rows[0]?.id || crypto.randomBytes(8).toString("hex");
     if (rows[0]) {
-      await connection.query(
-        "UPDATE reel_drafts SET reel_url = ?, title = ?, thumbnail = ?, stage = ?, draft = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+      await tx.query(
+        "UPDATE reel_drafts SET reel_url = ?, title = ?, thumbnail = ?, stage = ?, draft = ?, updated_at = NOW() WHERE id = ?",
         [reelUrl, title, thumbnail, stage, json, id]
       );
     } else {
-      await connection.query("INSERT INTO reel_drafts (id, reel_key, reel_url, title, thumbnail, stage, draft) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+      await tx.query("INSERT INTO reel_drafts (id, reel_key, reel_url, title, thumbnail, stage, draft) VALUES (?, ?, ?, ?, ?, ?, ?)", [
         id,
         key,
         reelUrl,
@@ -153,21 +131,19 @@ async function start(reelUrl, { media, video } = {}) {
 async function save(id, draft) {
   const json = validDraft(draft);
   const { title, thumbnail, stage } = summaryOf(draft);
-  await ensureTable();
-  const [result] = await db
+  const result = await db
     .getPool()
-    .query("UPDATE reel_drafts SET title = ?, thumbnail = ?, stage = ?, draft = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [
+    .query("UPDATE reel_drafts SET title = ?, thumbnail = ?, stage = ?, draft = ?, updated_at = NOW() WHERE id = ?", [
       title,
       thumbnail,
       stage,
       json,
       String(id),
     ]);
-  if (!result.affectedRows) throw new DraftError("This reel is no longer saved", 404);
+  if (!result.rowCount) throw new DraftError("This reel is no longer saved", 404);
 }
 
 async function remove(id) {
-  await ensureTable();
   await db.getPool().query("DELETE FROM reel_drafts WHERE id = ?", [String(id)]);
 }
 

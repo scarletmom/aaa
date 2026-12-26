@@ -7,7 +7,7 @@ const history = require("./lib/history");
 const shorts = require("./lib/shorts");
 const teraboxVideos = require("./lib/teraboxVideos");
 const tokens = require("./lib/tokens");
-const news = require("./lib/news");
+const { watchUrl } = require("./lib/news");
 const { verifyCaptcha } = require("./lib/captcha");
 const { playable } = require("./lib/workflows");
 const telegram = require("./lib/telegram");
@@ -18,6 +18,12 @@ const accounts = require("./lib/accounts");
 const pro = require("./lib/pro");
 const adFree = require("./lib/adFree");
 const sessions = require("./lib/sessions");
+const finder = require("./lib/finder");
+const photoSearch = require("./lib/photoSearch");
+const resultPlayer = require("./lib/resultPlayer");
+const searchLimits = require("./lib/searchLimits");
+const blog = require("./lib/blog");
+const shareLinks = require("./lib/shareLinks");
 
 assertReady();
 
@@ -41,15 +47,14 @@ app.post("/api/pro/webhook", express.raw({ type: "*/*", limit: "256kb" }), async
 
 app.use(express.json({ limit: "16kb" }));
 
-// The videos site posts JSON and the news site sends the gate token in Authorization,
-// so both origins need preflight answers.
+// The blogsite posts JSON and sends the account token in Authorization, so its origin needs preflight answers.
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin && config.allowedOrigins.includes(origin)) {
     res.set("Access-Control-Allow-Origin", origin);
     res.set("Vary", "Origin");
     res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Search-Pass, X-Captcha-Token, X-Watch-Pass");
     res.set("Access-Control-Max-Age", "600");
   }
   if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -62,15 +67,15 @@ app.use((req, res, next) => {
 // overwrites any copy a client sends; req.ip would be a Cloudflare edge address.
 const clientIp = (req) => geoip.normalizeIp(req.get("cf-connecting-ip") || req.ip);
 
-function rateLimit({ windowMs, limit }) {
+function rateLimit({ windowMs, limit, keyOf = clientIp }) {
   const hits = new Map();
   return (req, res, next) => {
     const now = Date.now();
-    const ip = clientIp(req);
-    const entry = hits.get(ip);
+    const key = keyOf(req);
+    const entry = hits.get(key);
     if (!entry || entry.resetAt < now) {
       if (hits.size > 10000) hits.clear();
-      hits.set(ip, { count: 1, resetAt: now + windowMs });
+      hits.set(key, { count: 1, resetAt: now + windowMs });
       return next();
     }
     entry.count += 1;
@@ -81,11 +86,18 @@ function rateLimit({ windowMs, limit }) {
 }
 
 const captchaLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
-const gateLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60 });
+const accountLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60 });
+// Every page load renews the session here, and a mobile network can put many members behind one address.
+const perSession = (req) => tokens.verifyAccount(tokens.bearer(req))?.sessionId ?? clientIp(req);
+const renewLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60, keyOf: perSession });
+const watchPassLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30, keyOf: perSession });
 const visitLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120 });
 const adBlockLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120 });
 const teraboxLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30 });
+const profileLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 200 });
+const searchLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60 });
 const historyLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 200 });
+const shareLimit = rateLimit({ windowMs: 10 * 60 * 1000, limit: 600 });
 
 const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 
@@ -96,7 +108,13 @@ async function requireCaptcha(req, res, next) {
   next();
 }
 
-const WATCHER_ROLES = new Set([accounts.ROLES.memberLite, accounts.ROLES.memberPro]);
+const captchaNeeded = (res) => res.status(403).json({ error: "Please complete the quick check and try again.", code: "captcha_needed" });
+
+/** For requests whose body is a picture: a Turnstile token in a header, used up by this one request. */
+async function requireCaptchaToken(req, res, next) {
+  if (await verifyCaptcha(req.get("x-captcha-token"), clientIp(req))) return next();
+  captchaNeeded(res);
+}
 
 /**
  * What an account token stands for: `{ claims, account, sessionId }` while its session is live. Otherwise `account` is
@@ -123,7 +141,10 @@ function signedOut(res, ended) {
   return res.status(401).json({ error: "Please sign in again.", code: "session_expired" });
 }
 
-/** Sets req.account and req.sessionId from a live account token, or answers 401. */
+/**
+ * Sets req.account and req.sessionId from a live account token, or answers 401. The account is read from the database
+ * each time, so a plan an admin changed applies at once.
+ */
 async function requireSignedIn(req, res, next) {
   const { account, sessionId, ended } = await signedIn(tokens.bearer(req));
   if (!account) return signedOut(res, ended);
@@ -132,31 +153,21 @@ async function requireSignedIn(req, res, next) {
   next();
 }
 
-// The videos site sends a captcha pass; the blogsite sends a Member Lite or Pro account token, which is
-// re-checked against the database so a role an admin took away stops working at once.
-async function requireViewer(req, res, next) {
-  const token = tokens.bearer(req);
-  if (tokens.verifyPass(token)) return next();
-  const { claims, account, ended } = await signedIn(token);
-  if (!claims) return res.status(401).json({ error: "Verification required.", code: "pass_required" });
-  if (!account) return signedOut(res, ended);
-  if (!WATCHER_ROLES.has(account.role)) {
-    return res.status(403).json({ error: "Videos are for Member Lite and Member Pro accounts.", code: "plan_required" });
-  }
-  req.member = account;
-  next();
+/** Being signed in isn't enough for the videos: this sign-in also solved a captcha in the last few minutes. */
+function requireWatchPass(req, res, next) {
+  if (tokens.verifyWatchPass(req.get("x-watch-pass"), req.sessionId)) return next();
+  captchaNeeded(res);
 }
+
+const requireViewer = [wrap(requireSignedIn), requireWatchPass];
 
 // Saved in the background: a failure here shouldn't stop the video from playing.
-function rememberWatch(member, kind, key) {
+function rememberWatch(account, kind, key) {
   history
-    .record(member.publicId, kind, key)
-    .then(() => feed.forget(member.publicId))
+    .record(account.publicId, kind, key)
+    .then(() => feed.forget(account.publicId))
     .catch((err) => console.error(`watch history failed: ${err.message}`));
 }
-
-const memberOnly = (req, res, next) =>
-  req.member ? next() : res.status(403).json({ error: "Sign in with a Member Lite or Pro account to see your history.", code: "plan_required" });
 
 async function loadVideo(req, res, next) {
   const video = await videos.get(req.params.tag);
@@ -165,24 +176,42 @@ async function loadVideo(req, res, next) {
   next();
 }
 
-function playEndpoint(tag, options) {
-  const endpoint = new URL("api/play", config.publicUrl);
+/** This server as the caller reaches it: in development a phone uses this computer's network address, not localhost. */
+function publicUrl(req, path) {
+  const url = new URL(path, config.publicUrl);
+  if (!config.isProduction && url.hostname === "localhost") url.hostname = req.hostname;
+  return url;
+}
+
+function playEndpoint(req, tag, options) {
+  const endpoint = publicUrl(req, "api/play");
   endpoint.searchParams.set("token", tokens.signPlay(tag, options));
   return endpoint.href;
+}
+
+/** What the player plays, from what `playable` found. */
+function playbackOf(media) {
+  const source = media.resolve
+    ? { resolve: media.resolve }
+    : { url: media.source, ...(media.qualities?.length ? { qualities: media.qualities } : {}) };
+  return {
+    ...(media.embed ? { embed: media.embed } : { source }),
+    ...(media.episodes?.length ? { episodes: media.episodes } : {}),
+  };
 }
 
 /**
  * What this viewer may play of a video: the video itself, its free version (a viewer without Pro on a Pro video that
  * has one), or nothing. `{ tag, preview }`, or null.
  */
-function playableFor(video, member) {
-  if (videos.canPlay(video, member)) return { tag: video.tag, preview: false };
+function playableFor(video, account) {
+  if (videos.canPlay(video, account)) return { tag: video.tag, preview: false };
   return video.freeVersion ? { tag: video.freeVersion.tag, preview: true } : null;
 }
 
 // Shown on the watch page: whether the video is Pro, if this viewer is locked out, and the free version they get instead.
-async function accessFor(video, member) {
-  const locked = !videos.canPlay(video, member);
+async function accessFor(video, account) {
+  const locked = !videos.canPlay(video, account);
   const full = video.fullVersion ? await videos.get(video.fullVersion.tag) : null;
   return {
     access: {
@@ -195,8 +224,6 @@ async function accessFor(video, member) {
   };
 }
 
-const watchUrl = (tag) => new URL(`r/${encodeURIComponent(tag)}`, config.videosSite).href;
-
 app.get("/healthz", (req, res) => res.json({ ok: true }));
 
 app.get("/api/config", (req, res) => {
@@ -204,20 +231,12 @@ app.get("/api/config", (req, res) => {
   res.json({ sitekey: config.turnstileSitekey, adFreeKey: adFree.publicKey() });
 });
 
-const siteByOrigin = new Map(
-  [
-    [config.videosSite, "videos"],
-    [config.newsSite, "news"],
-  ].map(([url, site]) => [new URL(url).origin, site])
-);
-
-// Beacons from both sites, sent as text/plain so the browser skips the CORS preflight.
+// Beacons from the blogsite, sent as text/plain so the browser skips the CORS preflight.
 const visitBeacon = (limit, store) => [
   limit,
   express.text({ type: "text/plain", limit: "4kb" }),
   wrap(async (req, res) => {
-    const site = siteByOrigin.get(req.headers.origin);
-    if (!site) return res.sendStatus(403);
+    if (!config.allowedOrigins.includes(req.headers.origin)) return res.sendStatus(403);
     let body;
     try {
       body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
@@ -227,7 +246,7 @@ const visitBeacon = (limit, store) => [
     if (!body || typeof body !== "object") return res.sendStatus(400);
     // Only a live session's token links a visit to a member, so nobody can pin visits on someone else.
     const { account } = typeof body.account === "string" && body.account ? await signedIn(body.account) : {};
-    await store({ site, ip: clientIp(req), userAgent: req.get("user-agent"), body, accountId: account?.publicId || null });
+    await store({ site: "news", ip: clientIp(req), userAgent: req.get("user-agent"), body, accountId: account?.publicId || null });
     res.sendStatus(204);
   }),
 ];
@@ -235,12 +254,7 @@ const visitBeacon = (limit, store) => [
 app.post("/api/visit", ...visitBeacon(visitLimit, visits.record));
 app.post("/api/visit/adblock", ...visitBeacon(adBlockLimit, visits.recordAdBlock));
 
-// Step 1: the captcha in front of the video list.
-app.post("/api/pass", captchaLimit, wrap(requireCaptcha), (req, res) => {
-  res.json({ token: tokens.signPass(), expiresIn: config.passTtlSeconds });
-});
-
-// No account number here: it's the login, so it is sent once, when the account is made (see /api/register).
+// No account number here: it's the login, so it is only sent when it's made or asked for (GET /api/account/number).
 const sessionFor = (account, sessionId) => ({
   token: tokens.signAccount(sessionId),
   expiresIn: config.accountTtlSeconds,
@@ -248,12 +262,10 @@ const sessionFor = (account, sessionId) => ({
   name: account.fullName,
   role: account.role,
   proUntil: account.proUntil ? new Date(account.proUntil).toISOString() : null,
-  // The sites drop ads only for a valid pass; `role` alone is just for display.
-  adFree: adFree.signPass(account),
+  // The blogsite drops ads only for a valid pass; `role` alone is just for display.
+  adFree: adFree.signPass(account, sessionId),
 });
 
-// A captcha pass in Authorization makes the account Member Lite; without one it's a plain Member.
-// A pass that is sent but invalid is rejected rather than quietly downgraded.
 app.post(
   "/api/register",
   captchaLimit,
@@ -263,12 +275,7 @@ app.post(
     if (!fullName) return res.status(400).json({ error: "Please enter your full name." });
     if (fullName.length > 120) return res.status(400).json({ error: "Full name must be 120 characters or fewer." });
 
-    const pass = tokens.bearer(req);
-    if (pass && !tokens.verifyPass(pass)) {
-      return res.status(401).json({ error: "Verification expired. Solve the captcha again.", code: "pass_required" });
-    }
-    const role = pass ? accounts.ROLES.memberLite : accounts.ROLES.member;
-    const { account, accountNumber } = await accounts.create({ fullName, role });
+    const { account, accountNumber } = await accounts.create({ fullName });
     res.status(201).json({ ...sessionFor(account, await sessions.open(account.key)), accountNumber });
   })
 );
@@ -278,64 +285,9 @@ app.post(
   captchaLimit,
   wrap(requireCaptcha),
   wrap(async (req, res) => {
-    let account = await accounts.findByNumber(String(req.body?.accountNumber || "").trim());
+    const account = await accounts.findByNumber(String(req.body?.accountNumber || "").trim());
     if (!account) return res.status(401).json({ error: "No account has that account number." });
-    // Signing in with the videos site's pass makes a Member into Member Lite. An expired pass still signs in,
-    // just without the upgrade.
-    if (tokens.verifyPass(tokens.bearer(req))) account = await accounts.upgradeToLite(account);
     res.json(sessionFor(account, await sessions.open(account.key)));
-  })
-);
-
-// For a Member who is already signed in when they arrive from the videos site with its pass.
-app.post(
-  "/api/account/videos-access",
-  gateLimit,
-  wrap(requireSignedIn),
-  wrap(async (req, res) => {
-    if (!tokens.verifyPass(String(req.body?.pass || ""))) {
-      return res.status(401).json({ error: "Verification expired. Open a video on our videos site again.", code: "pass_required" });
-    }
-    res.json(sessionFor(await accounts.upgradeToLite(req.account), req.sessionId));
-  })
-);
-
-const UPGRADE_PLANS = new Set(["lite", "pro"]);
-
-// A Member's Upgrade button: the videos site link is handed out only here, to a signed-in Member, so it never sits in
-// the blogsite's pages for crawlers. The token rides in the fragment, which never reaches a server log or a Referer.
-app.post(
-  "/api/account/upgrade-link",
-  gateLimit,
-  wrap(requireSignedIn),
-  wrap(async (req, res) => {
-    const plan = String(req.body?.plan || "");
-    if (!UPGRADE_PLANS.has(plan)) return res.status(400).json({ error: "Choose Member Lite or Member Pro." });
-    if (req.account.role !== accounts.ROLES.member) {
-      return res.status(409).json({ error: "Your account already includes videos.", code: "already_upgraded" });
-    }
-    const url = new URL(config.videosSite);
-    url.hash = `upgrade=${tokens.signUpgrade(req.sessionId, plan)}`;
-    res.json({ url: url.href });
-  })
-);
-
-// The videos site, once its captcha has given a pass, asks where to send the Member back to. The pass itself goes back
-// in the fragment, and the blogsite's /api/account/videos-access turns it into Member Lite.
-app.post(
-  "/api/upgrade/continue",
-  gateLimit,
-  wrap(async (req, res) => {
-    if (!tokens.verifyPass(tokens.bearer(req))) {
-      return res.status(401).json({ error: "Verification required.", code: "pass_required" });
-    }
-    const upgrade = tokens.verifyUpgrade(String(req.body?.upgrade || ""));
-    if (!upgrade || !UPGRADE_PLANS.has(upgrade.plan)) {
-      return res.status(400).json({ error: "This upgrade link has expired. Press Upgrade on the blog again.", code: "upgrade_expired" });
-    }
-    const url = new URL("videos/", config.newsSite);
-    if (upgrade.plan === "pro") url.searchParams.set("upgrade", "pro");
-    res.json({ url: url.href });
   })
 );
 
@@ -343,7 +295,7 @@ app.post(
 // and a fresh token is issued, so an active visitor stays signed in.
 app.get(
   "/api/account",
-  gateLimit,
+  renewLimit,
   wrap(async (req, res) => {
     const { claims, account, sessionId, ended } = await signedIn(tokens.bearer(req));
     if (account) {
@@ -359,7 +311,7 @@ app.get(
 
 app.post(
   "/api/logout",
-  gateLimit,
+  accountLimit,
   wrap(async (req, res) => {
     const { sessionId } = await signedIn(tokens.bearer(req));
     if (sessionId) await sessions.end(sessionId);
@@ -373,10 +325,9 @@ const HISTORY_PAGE_SIZE = 30;
 app.get(
   "/api/account/history",
   historyLimit,
-  wrap(requireViewer),
-  memberOnly,
+  wrap(requireSignedIn),
   wrap(async (req, res) => {
-    const watches = await history.recent(req.member.publicId);
+    const watches = await history.recent(req.account.publicId);
     const byTag = new Map((await videos.listEnabled()).map((video) => [video.tag, video]));
     const saved = await teraboxVideos.byKeys(watches.filter((w) => w.kind === "terabox").map((w) => w.key));
     const items = watches.flatMap(({ kind, key, count, watchedAt }) => {
@@ -393,13 +344,12 @@ app.get(
 app.post(
   "/api/account/history/remove",
   historyLimit,
-  wrap(requireViewer),
-  memberOnly,
+  wrap(requireSignedIn),
   wrap(async (req, res) => {
     const { kind, key } = req.body ?? {};
     if (!history.isValid(kind, key)) return res.status(400).json({ error: "That isn't in your history." });
-    await history.remove(req.member.publicId, kind, key);
-    feed.forget(req.member.publicId);
+    await history.remove(req.account.publicId, kind, key);
+    feed.forget(req.account.publicId);
     res.sendStatus(204);
   })
 );
@@ -407,21 +357,38 @@ app.post(
 app.post(
   "/api/account/history/clear",
   historyLimit,
-  wrap(requireViewer),
-  memberOnly,
+  wrap(requireSignedIn),
   wrap(async (req, res) => {
-    await history.clear(req.member.publicId);
-    feed.forget(req.member.publicId);
+    await history.clear(req.account.publicId);
+    feed.forget(req.account.publicId);
     res.sendStatus(204);
   })
 );
 
-// Revoking access needs the account number as well as a token, so a stolen token can't lock the owner out.
-function requireAccountNumber(req, res, next) {
-  if (!accounts.matchesNumber(req.account, req.body?.accountNumber)) {
+// `accountNumber` is null for an account from before numbers were stored that hasn't signed in with its number since.
+app.get(
+  "/api/account/number",
+  accountLimit,
+  wrap(requireSignedIn),
+  wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ accountNumber: await accounts.numberOf(req.account) });
+  })
+);
+
+async function requireAccountNumber(req, res, next) {
+  const accountNumber = req.body?.accountNumber;
+  if (!accounts.matchesNumber(req.account, accountNumber)) {
     return res.status(403).json({ error: "That isn't this account's number.", code: "wrong_account_number" });
   }
+  await accounts.rememberNumber(req.account, accountNumber);
   next();
+}
+
+// A member whose number was never stored and who has lost it can still get a new one while signed in.
+async function requireNumberIfStored(req, res, next) {
+  if (!req.body?.accountNumber && !(await accounts.numberOf(req.account))) return next();
+  return requireAccountNumber(req, res, next);
 }
 
 // Signs out every other device; this one stays signed in.
@@ -429,19 +396,19 @@ app.post(
   "/api/account/sign-out-others",
   captchaLimit,
   wrap(requireSignedIn),
-  requireAccountNumber,
+  wrap(requireAccountNumber),
   wrap(async (req, res) => {
     await sessions.endOthers(req.account.key, req.sessionId);
     res.json(sessionFor(req.account, req.sessionId));
   })
 );
 
-// For a leaked number: the old one stops working everywhere and the new one is sent once, like at registration.
+// For a leaked or lost number: the old one stops working everywhere.
 app.post(
   "/api/account/new-number",
   captchaLimit,
   wrap(requireSignedIn),
-  requireAccountNumber,
+  wrap(requireNumberIfStored),
   wrap(async (req, res) => {
     const changed = await accounts.changeNumber(req.account.key);
     if (!changed) return res.status(401).json({ error: "Please sign in again.", code: "session_expired" });
@@ -452,14 +419,15 @@ app.post(
 
 app.get(
   "/api/pro/plans",
-  gateLimit,
+  accountLimit,
   wrap(async (req, res) => {
     res.set("Cache-Control", "private, max-age=60");
     res.json({ plans: await pro.listPlans() });
   })
 );
 
-// Member Pro checkout: the buyer is sent to Dodo's page, which returns them to the blogsite's videos page.
+// Pro checkout: Dodo's form, shown inside the blogsite. A payment that has to leave the page (a bank's check, or a browser
+// that can't show the form) returns to the blogsite's videos page.
 app.post(
   "/api/pro/checkout",
   captchaLimit,
@@ -467,7 +435,7 @@ app.post(
   wrap(async (req, res) => {
     const { account } = req;
     try {
-      res.json({ url: await pro.createCheckout(account, String(req.body?.plan || "")) });
+      res.json(await pro.createCheckout(account, String(req.body?.plan || "")));
     } catch (err) {
       if (err instanceof pro.ProError) return res.status(err.status).json({ error: err.message, code: err.code });
       console.error(`pro checkout: ${err.message}`);
@@ -476,10 +444,10 @@ app.post(
   })
 );
 
-// Called by the videos page after Dodo sends the buyer back; Dodo's API decides, not the return URL.
+// Called by the blogsite once Dodo's form is done or sends the buyer back; Dodo's API decides, not the browser.
 app.post(
   "/api/pro/confirm",
-  gateLimit,
+  accountLimit,
   wrap(requireSignedIn),
   wrap(async (req, res) => {
     const { account } = req;
@@ -494,15 +462,199 @@ app.post(
 );
 
 app.get(
+  "/api/account/payments",
+  profileLimit,
+  wrap(requireSignedIn),
+  wrap(async (req, res) => {
+    res.json({ payments: await pro.payments(req.account) });
+  })
+);
+
+// ---- Video Search and Photo Search: open to guests, behind a captcha pass and a daily limit ----
+
+/** Sets req.account for a signed-in visitor and leaves it undefined for a guest. A token that no longer works is a 401. */
+async function maybeSignedIn(req, res, next) {
+  const token = tokens.bearer(req);
+  if (!token) return next();
+  const { account, ended } = await signedIn(token);
+  if (!account) return signedOut(res, ended);
+  req.account = account;
+  next();
+}
+
+function requireSearchPass(req, res, next) {
+  if (tokens.verifySearchPass(req.get("x-search-pass"), searchLimits.visitorKey(clientIp(req)))) return next();
+  captchaNeeded(res);
+}
+
+const pictureBody = express.raw({ type: "image/*", limit: "3mb" });
+
+const searchedBy = (req) => searchLimits.searcherOf(req.account, clientIp(req));
+
+/** Runs a search, counted against the day's limit as `item`; one that fails isn't counted. */
+async function countedSearch(req, res, item, search) {
+  let spent;
+  try {
+    spent = await searchLimits.spend(req.account, clientIp(req), item);
+    res.json({ ...(await search()), usage: spent.usage });
+  } catch (err) {
+    if (err instanceof searchLimits.DailyLimitError) {
+      return res.status(429).json({ error: err.message, code: "daily_limit", usage: err.usage });
+    }
+    const usage = await spent?.undo();
+    if (!(err instanceof finder.FinderError)) throw err;
+    res.status(err.status).json({ error: err.message, code: err.code, usage });
+  }
+}
+
+// One solved captcha is good for a while, so loading another link doesn't ask again.
+app.post("/api/search/pass", captchaLimit, wrap(requireCaptcha), (req, res) => {
+  res.json({ pass: tokens.signSearchPass(searchLimits.visitorKey(clientIp(req))), expiresIn: config.searchPassTtlSeconds });
+});
+
+app.get(
+  "/api/search/usage",
+  profileLimit,
+  wrap(maybeSignedIn),
+  wrap(async (req, res) => {
+    res.json(await searchLimits.usage(req.account, clientIp(req)));
+  })
+);
+
+// Loading a link is the search that counts; choosing frames from it is free.
+app.post(
+  "/api/search/clips",
+  searchLimit,
+  requireSearchPass,
+  wrap(maybeSignedIn),
+  wrap(async (req, res) => {
+    const reel = finder.reelOf(req.body?.url);
+    if (!reel) return res.status(400).json({ error: "That isn't a link to an Instagram video." });
+    await countedSearch(req, res, searchLimits.itemKey("clip", reel.key), async () => {
+      const id = await finder.loadClip(reel, searchLimits.visitorKey(clientIp(req)));
+      return { id, link: reel.url, video: publicUrl(req, `api/search/clips/${id}/video`).href };
+    });
+  })
+);
+
+// Only the visitor who loaded the clip knows its id.
+app.get("/api/search/clips/:id/video", wrap(finder.streamClip));
+
+app.post(
+  "/api/search/clips/:id/matches",
+  searchLimit,
+  wrap(requireCaptchaToken),
+  pictureBody,
+  wrap(maybeSignedIn),
+  wrap(async (req, res) => {
+    try {
+      res.json(await finder.searchFrame(req.params.id, searchLimits.visitorKey(clientIp(req)), req.body, searchedBy(req)));
+    } catch (err) {
+      if (!(err instanceof finder.FinderError)) throw err;
+      res.status(err.status).json({ error: err.message, code: err.code });
+    }
+  })
+);
+
+app.post(
+  "/api/search/photos",
+  searchLimit,
+  wrap(requireCaptchaToken),
+  pictureBody,
+  wrap(maybeSignedIn),
+  wrap(async (req, res) => {
+    const picture = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    await countedSearch(req, res, searchLimits.itemKey("photo", picture), () => photoSearch.search(picture, { searcher: searchedBy(req), kind: "photo" }));
+  })
+);
+
+// Opens a result: its link is resolved here, and the page only gets a signed endpoint for the player.
+app.post(
+  "/api/search/results/:searchId/:resultId/play",
+  searchLimit,
+  wrap(requireSignedIn),
+  wrap(async (req, res) => {
+    const { searchId, resultId } = req.params;
+    try {
+      await resultPlayer.open(searchId, resultId);
+    } catch (err) {
+      if (!(err instanceof finder.FinderError)) throw err;
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    const play = publicUrl(req, "api/search/play");
+    play.searchParams.set("token", tokens.signResultPlay(searchId, resultId));
+    res.json({ play: play.href });
+  })
+);
+
+// The player's endpoint for a search result, in the same shape as /api/play.
+app.get(
+  "/api/search/play",
+  wrap(async (req, res) => {
+    const claims = tokens.verifyResultPlay(String(req.query.token || ""));
+    if (!claims) return res.status(401).json({ error: "This player link has expired." });
+    try {
+      const { result, media } = await resultPlayer.open(claims.sub, claims.result);
+      res.json({ title: result.title, poster: result.thumbnail, ...playbackOf(media) });
+    } catch (err) {
+      if (!(err instanceof finder.FinderError)) throw err;
+      res.status(err.status).json({ error: err.message, code: err.code });
+    }
+  })
+);
+
+// ---- Blog: public, and read by the blogsite's build as well as its visitors ----
+
+const publicRead = (req, res, next) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Cache-Control", "public, max-age=60");
+  next();
+};
+
+app.get(
+  "/api/blog/posts",
+  publicRead,
+  wrap(async (req, res) => {
+    res.json({ posts: await blog.list({ withBody: req.query.full === "1" }) });
+  })
+);
+
+app.get(
+  "/api/blog/posts/:slug",
+  publicRead,
+  wrap(async (req, res) => {
+    const post = await blog.get(req.params.slug);
+    if (!post) return res.status(404).json({ error: "This post doesn't exist or has been removed." });
+    res.json({ post });
+  })
+);
+
+// Which video a short address (<site>/<code>) opens. Public: the video's own page asks the viewer to sign in.
+app.get(
+  "/api/share/:code",
+  shareLimit,
+  wrap(async (req, res) => {
+    const link = await shareLinks.find(req.params.code);
+    if (!link) return res.status(404).json({ error: "This video isn't here any more." });
+    if (link.kind === "video") await videos.ensureListed(link.key);
+    res.json(link);
+  })
+);
+
+app.post("/api/watch/pass", watchPassLimit, wrap(requireSignedIn), wrap(requireCaptcha), (req, res) => {
+  res.json({ pass: tokens.signWatchPass(req.sessionId), expiresIn: config.watchPassTtlSeconds });
+});
+
+app.get(
   "/api/videos",
-  wrap(requireViewer),
+  ...requireViewer,
   wrap(async (req, res) => {
     const all = await videos.listEnabled();
-    // Without ?page= the whole catalogue comes back, as the videos site expects.
+    // Without ?page= the whole catalogue comes back, for the blogsite's image search.
     if (req.query.page === undefined) return res.json({ videos: all.map(videos.publicVideo) });
-    const { q, channel, category, vid } = req.query;
+    const { q, channel, category } = req.query;
     const isHomeFeed = !String(q ?? "").trim() && !channel && !category;
-    const list = isHomeFeed ? await feed.rankFor(all, { visitorId: String(vid ?? ""), accountId: req.member?.publicId }) : all;
+    const list = isHomeFeed ? await feed.rankFor(all, req.account.publicId) : all;
     const result = videos.pageOf(all, req.query, list);
     res.json({ ...result, videos: result.videos.map(videos.publicVideo) });
   })
@@ -510,18 +662,29 @@ app.get(
 
 app.get(
   "/api/shorts",
-  wrap(requireViewer),
+  ...requireViewer,
   wrap(async (req, res) => {
-    res.json(await shorts.forViewer(req.member));
+    res.json(await shorts.forViewer(req.account));
+  })
+);
+
+// A shared short can be older than the ones the list above holds.
+app.get(
+  "/api/shorts/:id",
+  ...requireViewer,
+  wrap(async (req, res) => {
+    const short = await shorts.getForViewer(req.params.id, req.account);
+    if (!short) return res.status(404).json({ error: "This short has been removed." });
+    res.json({ short });
   })
 );
 
 // Counted once a short has started playing in the Shorts feed.
 app.post(
   "/api/shorts/:id/view",
-  wrap(requireViewer),
+  wrap(requireSignedIn),
   wrap(async (req, res) => {
-    if (!(await shorts.addView(req.params.id, req.member))) return res.status(404).json({ error: "Short not found" });
+    if (!(await shorts.addView(req.params.id, req.account))) return res.status(404).json({ error: "Short not found" });
     res.status(204).end();
   })
 );
@@ -529,55 +692,57 @@ app.post(
 // The Terabox Videos page: finished videos (those with a Terabox URL), a page at a time.
 app.get(
   "/api/terabox/videos",
-  wrap(requireViewer),
+  ...requireViewer,
   wrap(async (req, res) => {
-    if (!req.member) return res.status(403).json({ error: "Sign in with a Member Lite or Pro account to watch Terabox videos.", code: "plan_required" });
     res.json(await teraboxVideos.pageOf(req.query));
+  })
+);
+
+app.get(
+  "/api/terabox/videos/:key",
+  ...requireViewer,
+  wrap(async (req, res) => {
+    const video = await teraboxVideos.get(req.params.key);
+    if (!video) return res.status(404).json({ error: "This video has been removed." });
+    res.json({ video });
   })
 );
 
 // Counted once a saved Terabox video has opened in the player.
 app.post(
   "/api/terabox/videos/:key/view",
-  wrap(requireViewer),
+  wrap(requireSignedIn),
   wrap(async (req, res) => {
-    if (!req.member) return res.status(403).json({ error: "Sign in with a Member Lite or Pro account to watch Terabox videos.", code: "plan_required" });
     if (!(await teraboxVideos.addView(req.params.key))) return res.status(404).json({ error: "Video not found" });
-    rememberWatch(req.member, "terabox", req.params.key);
+    rememberWatch(req.account, "terabox", req.params.key);
     res.status(204).end();
   })
 );
 
 app.get(
   "/api/videos/:tag",
-  wrap(requireViewer),
+  ...requireViewer,
   wrap(loadVideo),
   wrap(async (req, res) => {
     videos.addView(req.video.tag).catch((err) => console.error(`view count failed: ${err.message}`));
-    if (req.member) rememberWatch(req.member, "video", req.video.tag);
-    const viewer = { visitorId: String(req.query.vid ?? ""), accountId: req.member?.publicId };
-    const related = (await feed.upNextFor(req.video, await videos.listEnabled(), viewer)).map(videos.publicVideo);
-    const playing = req.member ? playableFor(req.video, req.member) : null;
+    rememberWatch(req.account, "video", req.video.tag);
+    const related = (await feed.upNextFor(req.video, await videos.listEnabled(), req.account.publicId)).map(videos.publicVideo);
+    const playing = playableFor(req.video, req.account);
     res.json({
       video: videos.publicVideo(req.video),
-      ...(await accessFor(req.video, req.member)),
+      ...(await accessFor(req.video, req.account)),
       related,
-      // Site builds from before `related` read these two and put them one after the other.
-      same: related,
-      others: [],
-      // Members skip the gate pages: the player can fetch this endpoint straight away.
-      ...(playing ? { play: playEndpoint(playing.tag, { preview: playing.preview }) } : {}),
+      ...(playing ? { play: playEndpoint(req, playing.tag, { preview: playing.preview }) } : {}),
     });
   })
 );
 
-// The videos site's Terabox page: a member pastes a share link, the Terabox workflow finds its streams.
+// The Terabox tab: a member pastes a share link, the Terabox workflow finds its streams.
 app.post(
   "/api/terabox",
   teraboxLimit,
-  wrap(requireViewer),
+  ...requireViewer,
   wrap(async (req, res) => {
-    if (!req.member) return res.status(403).json({ error: "Sign in with a Member Lite or Pro account to watch Terabox links.", code: "plan_required" });
     const url = terabox.shareLink(req.body?.url);
     if (!url) return res.status(400).json({ error: "That isn't a Terabox share link." });
     const data = terabox.cookieList(req.body?.data);
@@ -594,7 +759,7 @@ app.post(
       }
       return res.status(502).json({ error: "This Terabox video couldn't be opened. Check the link and try again in a moment." });
     }
-    const play = new URL("api/terabox/play", config.publicUrl);
+    const play = publicUrl(req, "api/terabox/play");
     play.searchParams.set("id", terabox.keep(video));
     res.json({ title: video.title, poster: video.poster, play: play.href });
   })
@@ -611,43 +776,9 @@ app.get("/api/terabox/play", (req, res) => {
   });
 });
 
-// Step 2: captcha on the detail page, then off to a random news page carrying the gate token.
-app.post(
-  "/api/videos/:tag/unlock",
-  captchaLimit,
-  wrap(loadVideo),
-  wrap(requireCaptcha),
-  wrap(async (req, res) => {
-    // The gate is for visitors without an account, so a Pro video can only give its free version here.
-    const playing = playableFor(req.video, null);
-    if (!playing) return res.status(403).json({ error: "This video is for Member Pro.", code: "pro_required" });
-    res.json({ next: await news.gatePageUrl(tokens.signGate(playing.tag)) });
-  })
-);
-
-// Step 3: the news page's "Click here to get link" calls this (the token's fetchurl).
-app.get(
-  "/api/gate",
-  gateLimit,
-  wrap(async (req, res) => {
-    const gate = tokens.verifyGate(tokens.bearer(req));
-    if (!gate) return res.status(401).json({ error: "This link has expired. Go back and request a new one." });
-    if (Date.now() / 1000 - gate.iat < config.gateMinWaitSeconds) {
-      return res.status(425).json({ error: "Please wait for the countdown to finish." });
-    }
-    const video = await videos.get(gate.sub);
-    if (!video) return res.status(404).json({ error: "This video has been removed." });
-    // Checked again: the video may have been made Pro since the link was handed out.
-    const playing = playableFor(video, null);
-    if (!playing) return res.status(403).json({ error: "This video is for Member Pro.", code: "pro_required" });
-
-    res.json({ url: news.playerUrl(playEndpoint(playing.tag, { preview: playing.preview })) });
-  })
-);
-
 const TRY_AGAIN = "The video didn't load. Refresh to try again.";
 
-// Step 4: the news player's endpoint. Only here is the real URL read and resolved.
+// The player's endpoint. Only here is the real URL read and resolved.
 app.get(
   "/api/play",
   wrap(async (req, res) => {
@@ -669,10 +800,7 @@ app.get(
     // to the Telegram Mini App instead, which opens it in the browser after an ad.
     const external = telegram.enabled() ? { url: telegram.appLink(video.tag) } : null;
     const blocked = Boolean(external && media.source && (await telegram.blocksNewsSite(media.source)));
-    const source = media.resolve
-      ? { resolve: media.resolve }
-      : { url: media.source, ...(media.qualities?.length ? { qualities: media.qualities } : {}) };
-    const playback = media.embed ? { embed: media.embed } : blocked ? {} : { source };
+    const { source, ...playback } = playbackOf(media);
 
     const related = play.preview ? [] : await feed.upNextFor(video, await videos.listEnabled());
     res.json({
@@ -682,8 +810,8 @@ app.get(
       publishedAt: video.createdAt,
       poster: video.thumbnail,
       ...playback,
+      ...(source && !blocked ? { source } : {}),
       ...(external ? { external } : {}),
-      ...(media.episodes?.length ? { episodes: media.episodes } : {}),
       related: related.map((item) => ({
         title: item.title,
         href: watchUrl(item.tag),
@@ -722,7 +850,7 @@ app.get(
 
 app.post(
   "/api/app/claim",
-  gateLimit,
+  accountLimit,
   wrap(async (req, res) => {
     const tag = appVideo(req, res);
     if (!tag) return;
@@ -731,7 +859,7 @@ app.post(
     try {
       const media = await playable(video);
       // A resolve link answers with JSON for the player, not a page the browser can open.
-      if (media.resolve) return res.status(409).json({ error: "This video can only be watched on the videos site." });
+      if (media.resolve) return res.status(409).json({ error: "This video can only be watched on our website." });
       res.json({ url: media.embed || media.source });
     } catch (err) {
       console.error(`app claim ${tag}: ${err.message}`);
@@ -741,38 +869,46 @@ app.post(
   })
 );
 
-// Links shared while this host served the site still work: /r/<tag> moves to the same path on the
-// videos site, and any other page goes to its home. Temporary redirects so browsers don't pin them.
+// Links shared as /r/<tag> still work: they open the video on the blogsite, and any other page goes to its home.
+// Temporary redirects so browsers don't pin them.
 app.get("/r/:tag", (req, res) => res.redirect(302, watchUrl(req.params.tag)));
-app.get(/^\/(?!api(\/|$)|healthz$)/, (req, res) => res.redirect(302, config.videosSite));
+app.get(/^\/(?!api(\/|$)|healthz$)/, (req, res) => res.redirect(302, config.newsSite));
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 
 app.use((err, req, res, next) => {
+  if (err.type === "entity.too.large") return res.status(413).json({ error: "That's too large. Try a smaller picture." });
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: "Something went wrong." });
 });
 
+const STOP_WITHIN_MS = 8 * 1000;
+
 async function start() {
-  await db.ping();
-  await visits.start();
+  await db.start();
   await accounts.start();
-  await history.start();
-  await pro.start();
   await sessions.start();
+  await blog.start();
+  searchLimits.start();
+  visits.start();
   geoip.start();
   const server = app.listen(config.port, () => {
-    console.log(`videos server on http://localhost:${config.port}`);
-    console.log(`videos site: ${config.videosSite}`);
-    console.log(`news site:   ${config.newsSite}`);
+    console.log(`server on http://localhost:${config.port}`);
+    console.log(`blogsite:    ${config.newsSite}`);
     console.log(`telegram:    ${config.telegramAppUrl || "(off)"}`);
-    console.log(`payments:    ${pro.enabled() ? `Dodo (${config.dodo.apiKey.startsWith("dodo_live_") ? "live" : "test"})` : "(off)"}`);
+    console.log(`payments:    ${pro.enabled() ? `Dodo (${pro.mode()})` : "(off)"}`);
+    console.log(`video search: ${config.studio.url && config.studio.reelDownloadKey ? config.studio.url : "(off)"}`);
+    console.log(`photo search: ${config.studio.url && config.studio.photoSearchKey ? config.studio.url : "(off)"}`);
     console.log(`ad-free key: ${JSON.stringify(adFree.publicKey())}`);
     console.log(config.captchaDevBypass ? "captcha:     BYPASSED (CAPTCHA_DEV_BYPASS=true)" : `captcha:     live, sitekey ${config.turnstileSitekey}`);
   });
   for (const signal of ["SIGTERM", "SIGINT"]) {
-    process.on(signal, () => server.close(() => db.close().finally(() => process.exit(0))));
+    process.on(signal, () => {
+      server.close(() => db.close().finally(() => process.exit(0)));
+      // A clip still streaming would hold it open.
+      setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
+    });
   }
 }
 

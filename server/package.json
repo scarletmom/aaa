@@ -2,14 +2,17 @@
   "name": "videos-server",
   "version": "1.0.0",
   "private": true,
-  "description": "API behind the videos site: captcha passes, the news-site gate tokens, player data and workflow URL resolving.",
+  "description": "API behind the blogsite: accounts, Pro payments, the video feed, player data and workflow URL resolving.",
   "main": "server.js",
   "engines": {
     "node": ">=20.12"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "start": "node run.js",
+    "dev": "node run.js --watch",
+    "db:import": "node --env-file-if-exists=.env scripts/import-mysql-backup.js",
+    "db:fill-numbers": "node --env-file-if-exists=.env scripts/import-mysql-backup.js --numbers-only",
+    "db:seed": "node --env-file-if-exists=.env scripts/seed-demo.js",
     "sync-engine": "node scripts/sync-engine.js",
     "ad-free-key": "node --env-file-if-exists=.env scripts/ad-free-key.js",
     "account-key": "node --env-file-if-exists=.env scripts/account-key.js"
@@ -19,6 +22,7 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "maxmind": "5.0.7",
-    "mysql2": "^3.11.3"
+    "pg": "^8.23.1",
+    "sharp": "0.35.5"
   }
 }

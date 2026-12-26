@@ -3,6 +3,7 @@ const { runWorkflow, inputSettings } = require("./engine");
 const { matchUrl, qualitiesOf, episodesOf } = require("./helpers");
 const { usedFor } = require("./usage");
 const context = require("./context");
+const variables = require("./variables");
 
 const MAX_CACHE_ENTRIES = 2000;
 // A visitor waits on a delivery run, so a Repeat until step there may poll for this long at most.
@@ -21,7 +22,9 @@ async function run(workflow, input, mode, options = {}) {
   const hit = cache.get(key);
   if (cacheSeconds > 0 && hit && hit.expiresAt > Date.now()) return { ...hit.execution, cached: true };
 
-  const execution = store.record(await runWorkflow(workflow, input, { mode, ...options }));
+  const finished = await runWorkflow(workflow, input, { mode, ...options });
+  // History's copy cuts long strings short; the caller gets the whole response, such as a base64 image.
+  const execution = { ...store.record(finished), response: variables.redact(finished.response) };
   if (cacheSeconds > 0 && execution.status === "success") {
     if (cache.size >= MAX_CACHE_ENTRIES) cache.clear();
     cache.set(key, { execution, expiresAt: Date.now() + cacheSeconds * 1000 });

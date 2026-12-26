@@ -88,7 +88,7 @@ export default function ShareStep({ draft, update, onClose }) {
                 </Tip>
               </>
             ) : (
-              <span className="mono muted">/r/{post.postTag}</span>
+              <span className="mono muted">/videos/?v={post.postTag}</span>
             )}
           </div>
           <Link to={postPath(post.postTag)} className="details-back">
@@ -155,7 +155,7 @@ export default function ShareStep({ draft, update, onClose }) {
           <Field label="Link button text" htmlFor="linkName" error={errors.linkName}>
             <TextInput id="linkName" value={share.linkName || ""} onChange={(e) => set({ linkName: e.target.value, sent: false })} />
           </Field>
-          <Field label="Link URL" htmlFor="linkUrl" error={errors.linkUrl} hint={post && !post.link ? "Set SITE_URL in .env to fill this in." : undefined}>
+          <Field label="Link URL" htmlFor="linkUrl" error={errors.linkUrl} hint={post && !post.link ? "Set BLOGSITE_URL in .env to fill this in." : undefined}>
             <TextInput
               id="linkUrl"
               mono

@@ -918,16 +918,15 @@ const post = {
   async execute(params, ctx) {
     // Loaded here because the site modules reach back into the workflow engine.
     const db = require("./site/db");
-    const { createPost, InputError, siteUrl } = require("./site/inputs");
+    const { createPost, InputError, postUrl } = require("./site/inputs");
     if (!db.configured) throw new Error("The website database is not configured, so posts can't be created");
     const text = (value) => (value == null ? "" : String(value));
     const posts = require("./site/posts");
-    const viewUrlOf = (postTag) => (siteUrl() ? `${siteUrl()}/r/${encodeURIComponent(postTag)}` : "");
     // Checked before the thumbnail upload and new categories, so a duplicate changes nothing.
     const existingTag = await posts.tagWithRealUrl(text(params.realUrl).trim());
     if (existingTag) {
       ctx.logs.push(`Not created: post “${existingTag}” already has this Real URL.`);
-      return { ...(await posts.get(existingTag)), duplicate: true, viewUrl: viewUrlOf(existingTag) };
+      return { ...(await posts.get(existingTag)), duplicate: true, viewUrl: postUrl(existingTag) };
     }
     let thumbnail = text(params.thumbnail).trim();
     if (params.uploadThumbnail && thumbnail) {
@@ -948,7 +947,7 @@ const post = {
         duration: text(params.duration),
         postTag: text(params.postTag),
       }, { renameTakenTag: true });
-      return { ...created, duplicate: false, viewUrl: viewUrlOf(created.postTag) };
+      return { ...created, duplicate: false, viewUrl: postUrl(created.postTag) };
     } catch (err) {
       if (err instanceof InputError) throw new Error(Object.entries(err.errors).map(([field, message]) => `${field}: ${message}`).join("; "));
       throw err;
@@ -1002,7 +1001,7 @@ const csvImport = {
       valueLabel: "Field",
       default: [],
       deferred: true,
-      help: "Optional. Fill a column from a field of each row (a name or path like snippet.title) or {{ }} with $row, e.g. {{ \"Funny\" }} for one category. Columns: Content title, description, real_url, thumbnail, category, duration, post_tag. Shorts id, title, video_url, thumbnail, duration, category, created_at. Terabox videos id, file_name, thumbnail, duration, views, created_at, url.",
+      help: "Optional. Fill a column from a field of each row (a name or path like snippet.title) or {{ }} with $row, e.g. {{ \"Funny\" }} for one category. Columns: Content title, description, real_url, thumbnail, category, duration, post_tag, access_level. Shorts id, title, video_url, thumbnail, duration, category, created_at, access_level, enabled. Terabox videos id, file_name, thumbnail, duration, views, created_at, url.",
     },
   ],
   async execute(params, ctx) {

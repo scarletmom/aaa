@@ -13,14 +13,6 @@ const MAX_VALUE_LENGTH = 16 * 1024;
 // Shorter values would mask ordinary words in run history.
 const MIN_REDACT_LENGTH = 6;
 
-const CREATE_TABLE = `
-CREATE TABLE IF NOT EXISTS workflow_variables (
-  name        VARCHAR(64)   NOT NULL,
-  value       TEXT          NOT NULL,
-  updated_at  TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
 class VariableError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -50,13 +42,13 @@ const fileBackend = {
 
 const dbBackend = {
   async load() {
-    await db.getPool().query(CREATE_TABLE);
-    const [rows] = await db.getPool().query("SELECT name, value, updated_at FROM workflow_variables");
+    await db.ensureSchema();
+    const { rows } = await db.getPool().query("SELECT name, value, updated_at FROM workflow_variables");
     return rows.map((row) => ({ name: row.name, value: row.value, updatedAt: new Date(row.updated_at).toISOString() }));
   },
   async write(name, row) {
     await db.getPool().query(
-      "INSERT INTO workflow_variables (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)",
+      "INSERT INTO workflow_variables (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
       [name, row.value, new Date(row.updatedAt)]
     );
   },

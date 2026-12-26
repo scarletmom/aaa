@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Download, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Button, Checkbox } from "./controls.jsx";
 import { useFeedback } from "./overlays.jsx";
@@ -44,9 +44,9 @@ export function HeadSelect({ selection, ids, label = "Select all" }) {
 
 /**
  * `noun` is [singular, plural]. `matching` offers to widen a page's selection to every row the filters match.
- * `onDeleted` gets a Set of the ids that were sent, to drop from the list.
+ * `onDeleted` gets a Set of the ids that were sent, to drop from the list. `onExport` opens the table's export dialog.
  */
-export function BulkBar({ selection, noun, endpoint, description, onDeleted, matching }) {
+export function BulkBar({ selection, noun, endpoint, description, onDeleted, onExport, matching }) {
   const { confirm, toast } = useFeedback();
   const [deleting, setDeleting] = useState(false);
   const count = selection.chosen.length;
@@ -82,6 +82,9 @@ export function BulkBar({ selection, noun, endpoint, description, onDeleted, mat
         Clear
       </Button>
       <div className="spacer" />
+      <Button size="sm" icon={Download} onClick={onExport}>
+        Export
+      </Button>
       <Button variant="danger" size="sm" icon={Trash2} loading={deleting} onClick={remove}>
         Delete {counted(count)}
       </Button>

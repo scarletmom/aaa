@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronDown, ChevronUp, Copy, CopyPlus, Crown, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, Link2, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, CopyPlus, Crown, Download, Ellipsis, ExternalLink, Eye, EyeOff, FileUp, Link2, PencilLine, Plus, Search, SquareArrowOutUpRight, Tags, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
-import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath, publicPostUrl } from "../lib/content.js";
+import { duplicatePath, formatCount, formatDate, blogsitePostUrl, loadSite, postPath } from "../lib/content.js";
+import { useCopyLink } from "../lib/copyLink.js";
 import { Button, Segmented, Select, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { AccessPill, SetupNotice, Thumb, categoriesOf, freeVersionOwners, isSetupError, postIsPro, useThumbnailsPref } from "../ui/site.jsx";
 import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+import CsvExportDialog from "../ui/CsvExportDialog.jsx";
+import { POST_COLUMNS } from "../lib/exportColumns.js";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
@@ -25,13 +28,14 @@ const IMPORT = {
   intro: (
     <>
       Paste CSV, or choose or drop a file. Columns:{" "}
-      <span className="mono">title, description, real_url, thumbnail, category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled</span>.
+      <span className="mono">title, description, real_url, thumbnail, category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled, access_level</span>.
       Only the first three are needed and the header row is optional. Category is a name or id, a blank post_tag is built from the title, real_url_type is player
-      (default) or iframe, and enabled defaults to yes. New posts go to the top in the file's order. Thumbnails are uploaded to our image host after the import and
+      (default) or iframe, enabled defaults to yes, and access_level is default (follows the category), free or pro. New posts go to the top in the file's order. Thumbnails are uploaded to our image host after the import and
       the posts switched to the new links. Rows whose post_tag or real_url is already saved are skipped.
     </>
   ),
 };
+const EXPORT = { file: "posts", noun: ["post", "posts"], columns: POST_COLUMNS };
 const ACCESS_OPTIONS = [
   { value: "free", label: "Free" },
   { value: "pro", label: "Pro" },
@@ -68,15 +72,7 @@ export default function Content() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
-
-  const copyLink = async (url) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast("Video link copied");
-    } catch {
-      toast("Couldn't copy the link", "error");
-    }
-  };
+  const copyLink = useCopyLink();
   const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
@@ -91,6 +87,7 @@ export default function Content() {
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
   const [visiting, setVisiting] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const refresh = () =>
     api("/api/posts")
@@ -149,7 +146,7 @@ export default function Content() {
     replace(post.postTag, { accessLevel });
     try {
       await api(`/api/posts/${encodeURIComponent(post.postTag)}/access`, { method: "POST", body: { accessLevel } });
-      toast(accessLevel === "pro" ? `“${post.title}” is for Member Pro` : `“${post.title}” is free to watch`);
+      toast(accessLevel === "pro" ? `“${post.title}” is for Pro` : `“${post.title}” is free to watch`);
     } catch (err) {
       toast(err.message, "error");
       refresh();
@@ -239,6 +236,7 @@ export default function Content() {
               items={[
                 { label: "New post", icon: Plus, onSelect: () => navigate("/content/new") },
                 { label: "Import CSV", icon: FileUp, onSelect: () => setImportOpen(true) },
+                posts?.length > 0 && { label: "Export CSV", icon: Download, onSelect: () => setExportOpen(true) },
                 { label: "New category", icon: Tags, onSelect: () => navigate("/categories/new") },
               ]}
             />
@@ -247,6 +245,9 @@ export default function Content() {
           <div className="home-head-actions">
             <Button icon={FileUp} onClick={() => setImportOpen(true)}>
               Import CSV
+            </Button>
+            <Button icon={Download} disabled={!posts?.length} onClick={() => setExportOpen(true)}>
+              Export CSV
             </Button>
             <Button variant="primary" icon={Plus} onClick={() => navigate("/content/new")}>
               New post
@@ -321,7 +322,8 @@ export default function Content() {
             selection={selection}
             noun={["post", "posts"]}
             endpoint="/api/posts/delete"
-            description="Their /r links stop working and they leave the site. This can't be undone."
+            description="Their links stop working and they leave the site. This can't be undone."
+            onExport={() => setExportOpen(true)}
             onDeleted={(tags) => setPosts((list) => list.filter((post) => !tags.has(post.postTag)))}
           />
           <div className="post-list" role="table" aria-label="Posts">
@@ -342,8 +344,7 @@ export default function Content() {
             {shownGroups.flatMap((group, index) =>
               group.map((post, place) => {
                 const pro = place === 1 ? group[0] : null;
-                const url = publicPostUrl(site.siteUrl, post.postTag);
-                const blogUrl = blogsitePostUrl(site.blogsiteUrl, post.postTag);
+                const url = blogsitePostUrl(site.blogsiteUrl, post.postTag);
                 const open = () => navigate(postPath(post.postTag));
                 const access = postIsPro(post) ? "pro" : "free";
                 return (
@@ -386,20 +387,16 @@ export default function Content() {
                           {owners.has(post.postTag) && <AccessPill>Free version</AccessPill>}
                         </button>
                         <span className="post-desc">{post.description}</span>
-                        {(url || blogUrl) && (
+                        {url && (
                           <span className="post-actions">
-                            {url && (
-                              <button type="button" className="row-chip" onClick={() => copyLink(url)}>
-                                <Copy size={14} strokeWidth={1.75} />
-                                Copy link
-                              </button>
-                            )}
-                            {blogUrl && (
-                              <a className="row-chip" href={blogUrl} target="_blank" rel="noopener noreferrer">
-                                <ExternalLink size={14} strokeWidth={1.75} />
-                                Visit site
-                              </a>
-                            )}
+                            <button type="button" className="row-chip" aria-label="Copy short link" onClick={() => copyLink(post.shareUrl, "Short link copied")}>
+                              <Copy size={14} strokeWidth={1.75} />
+                              Short link
+                            </button>
+                            <a className="row-chip" href={url} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink size={14} strokeWidth={1.75} />
+                              Visit site
+                            </a>
                           </span>
                         )}
                       </span>
@@ -430,8 +427,8 @@ export default function Content() {
                           { label: "Edit details", icon: PencilLine, onSelect: open },
                           { label: "Duplicate", icon: CopyPlus, onSelect: () => navigate(duplicatePath(post.postTag)) },
                           { label: "Visit final URL", icon: SquareArrowOutUpRight, onSelect: () => visit(post) },
-                          blogUrl && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(blogUrl, "_blank", "noopener") },
-                          url && { label: "Copy video link", icon: Copy, onSelect: () => copyLink(url) },
+                          url && { label: "Visit final site", icon: ExternalLink, onSelect: () => window.open(url, "_blank", "noopener") },
+                          url && { label: "Copy full link", icon: Copy, onSelect: () => copyLink(url, "Full link copied") },
                           access === "pro"
                             ? { label: "Make free", icon: Crown, onSelect: () => setAccess(post, "free") }
                             : { label: "Make Pro", icon: Crown, onSelect: () => setAccess(post, "pro") },
@@ -451,6 +448,12 @@ export default function Content() {
       )}
 
       <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={refresh} />
+      <CsvExportDialog
+        config={EXPORT}
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        rows={{ selected: visible.filter((post) => selection.has(post.postTag)), shown: visible, all: posts || [] }}
+      />
     </div>
   );
 }

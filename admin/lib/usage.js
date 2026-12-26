@@ -1,6 +1,6 @@
 const { NODE_TYPES } = require("./nodes");
 
-// Where a workflow may run: "delivery" (URL matching on /resolve, Visit and the videos server)
+// Where a workflow may run: "delivery" (URL matching on /resolve, Visit and the server)
 // and/or "pipeline" (pipeline steps and Run Workflow).
 const USAGES = ["delivery", "pipeline"];
 
@@ -14,7 +14,7 @@ function usageOf(workflow) {
 
 const usedFor = (workflow, usage) => usageOf(workflow).includes(usage);
 
-// The videos server runs its own copy of the engine, which has neither the pipeline-only steps nor $env.
+// The server runs its own copy of the engine, which has neither the pipeline-only steps nor $env.
 function deliveryProblems(workflow) {
   const problems = [];
   for (const node of workflow?.nodes || []) {

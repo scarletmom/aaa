@@ -1,0 +1,263 @@
+[
+  {
+    "slug": "terabox-player-guide",
+    "title": "Watch any Terabox link in your browser with the Terabox Player",
+    "summary": "Paste a Terabox share link, press Watch, and the video plays right on the videos page: no app, no download, and the same player controls you use for everything else.",
+    "category": "Terabox",
+    "tags": [
+      "Terabox",
+      "Free account"
+    ],
+    "author": "iplays.link team",
+    "publishedAt": "2026-11-26T08:30:00Z",
+    "image": "/covers/terabox-player-guide.svg",
+    "imageAlt": "The Terabox Player: paste a share link and press Watch.",
+    "body": "Terabox share links usually send you to an app or a download page. The Terabox Player skips both. Paste the link on the videos page and the video plays in your browser, in the same player as every other video here.\n\n## How to watch a Terabox link\n\nOpen the [Terabox Player](/terabox/), or Trending, then Terabox. Copy the share link from Terabox’s Share button, then paste it into the box. On a phone, the Paste button next to the box fills it in from your clipboard in one tap.\n\nPress Watch. The player asks Terabox for the video’s streams, which can take up to a minute for a large file. When it’s ready the video starts at the top of the page, with its title and a “From Terabox” label under it.\n\n## The full player, not a preview\n\nA Terabox video gets everything the regular player has: quality from Auto up to the best stream Terabox offers, playback speed, picture-in-picture, fullscreen, keyboard shortcuts and resume where you left off.\n\n> Paste, press Watch, and it plays. That’s the whole idea.\n\n## Watching the next one\n\nUnder the video there’s a Watch new video box, so you can paste the next link without going back. Beside the player, Up next lists Terabox videos that are already saved on the site; tap one and it opens the same way.\n\nThe Terabox Player comes with every account, Free or Pro. If you’re not signed in, you’re asked to sign in first, and then your link plays."
+  },
+  {
+    "slug": "terabox-links-that-work",
+    "title": "Which Terabox links work? Share links, mirror sites and common errors",
+    "summary": "The player accepts share links from terabox.com and its many mirror domains. Here’s what a good link looks like and what each error message means.",
+    "category": "Terabox",
+    "tags": [
+      "Terabox"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-24T10:15:00Z",
+    "image": "/covers/terabox-links-that-work.svg",
+    "imageAlt": "A Terabox share link: the part after /s/1 is the share’s id.",
+    "body": "The Terabox Player plays share links: the links Terabox gives you when you press Share on a file. A good one looks like terabox.com/s/1abc… or has ?surl= in it.\n\n## Mirror domains are fine\n\nTerabox serves the same shares from many addresses, and the player knows them all: terabox.com, terabox.app, teraboxapp.com, teraboxlink.com, 1024tera.com, 1024terabox.com, terasharelink.com, terafileshare.com, freeterabox.com, 4funbox.com, mirrobox.com, nephobox.com and more. You can paste the link with or without https:// in front.\n\n## What the messages mean\n\n“That isn’t a Terabox link” means the address isn’t on a Terabox domain. Check that you copied the share link and not a page that links to it.\n\n“This Terabox link has no share in it” means the link points at Terabox but not at a shared file. Open the file in Terabox, press Share, and copy that link instead.\n\n“This Terabox link has no video to play” means the share opened but holds no video file, for example a folder of photos.\n\n“Terabox videos are busy right now” means Terabox is limiting requests. Try again in a few hours. “Couldn’t reach Terabox” is usually your connection: check it and press Watch again.\n\n## Still stuck?\n\nIf you’ve been signed out, you’ll see “Your session has ended”. Sign in again with your account number and paste the link once more."
+  },
+  {
+    "slug": "terabox-saved-videos",
+    "title": "Terabox Videos: a ready-made list to start watching from",
+    "summary": "No link to hand? The Terabox tab now lists videos that are already saved on the site, page by page, each one a tap away.",
+    "category": "Terabox",
+    "tags": [
+      "Terabox"
+    ],
+    "author": "iplays.link team",
+    "publishedAt": "2026-11-20T09:00:00Z",
+    "image": "/covers/terabox-saved-videos.svg",
+    "imageAlt": "Saved Terabox videos, with thumbnails and durations.",
+    "body": "Below the paste box on the Terabox tab there’s now a list called Terabox Videos. Every card shows the video’s thumbnail, its length and when it was added.\n\nTap a card and it opens exactly like a pasted link: the player fetches fresh streams from Terabox and the video starts at the top of the page.\n\n## Browse page by page\n\nThe list is split into pages, with a pager at the bottom. The page you were on stays visible while the next one loads, so the cards don’t jump around.\n\n## Up next while you watch\n\nWhile a saved video plays, the next six saved videos sit beside it as Up next, and the full list continues underneath, so you can keep going without leaving the player."
+  },
+  {
+    "slug": "trending-page-tour",
+    "title": "A tour of Trending, the videos page",
+    "summary": "Everything on the Trending page in one place: the video feed, search, categories, Shorts and the Terabox tab.",
+    "category": "Watching",
+    "tags": [
+      "Categories",
+      "Shorts"
+    ],
+    "author": "iplays.link team",
+    "publishedAt": "2026-11-23T08:00:00Z",
+    "image": "/covers/videos-page-tour.svg",
+    "imageAlt": "The videos page on a laptop, with the tabs along the top.",
+    "body": "[Trending](/videos/) is where you browse every video on iplays.link. It’s open to everyone with an account, Free or Pro.\n\n## The video grid\n\nThe feed is picked for you from what’s popular, what’s new and what you’ve watched, with a pager at the bottom. Each card shows the thumbnail, length, channel and views. Tap one to open its watch page.\n\n## Search and channels\n\nThe search box at the top searches every video, not just the page you’re on. Category chips under it narrow the grid, and the Categories tab shows them all at once.\n\n## Shorts and Terabox\n\nRows of Shorts sit between the videos; tap one to open the full-screen Shorts feed. The Terabox tab is where you paste a Terabox link or pick one of the saved Terabox videos.\n\n## On a phone\n\nThe bar at the bottom moves you around the whole site: Video Search, Photo Search, Trending, Player and Profile. The tabs at the top of Trending switch between videos, Shorts, Terabox and categories."
+  },
+  {
+    "slug": "search-and-categories",
+    "title": "Find any video with search and category chips",
+    "summary": "Type a few words or tap a category: the grid updates as you go, and the address bar keeps your filter so Back undoes it.",
+    "category": "Watching",
+    "tags": [
+      "Categories"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-18T12:30:00Z",
+    "image": "/covers/search-and-channels.svg",
+    "imageAlt": "Channel chips under the search box.",
+    "body": "Start typing in the search box and the grid updates a moment after you stop. The search covers every video on the site, and results come back 40 at a time, like the main grid.\n\n## Category chips\n\nThe chips under the search box are categories. Tap one and you see only its videos; tap All to go back. Search and a category work together, so you can look for a title inside one category.\n\n## The Categories tab\n\nThe Categories tab lists every category. Picking one opens a page with all its videos.\n\n## Links you can share\n\nThe filter lives in the address, so you can bookmark a category or send it to a friend. Pressing Back takes the filter off again."
+  },
+  {
+    "slug": "episodes-and-up-next",
+    "title": "Series, episodes and Up next",
+    "summary": "A video with episodes shows them under the player and inside it, counts down to the next one, and remembers which episode you were on.",
+    "category": "Watching",
+    "tags": [
+      "Episodes"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-16T15:00:00Z",
+    "image": "/covers/episodes-and-up-next.svg",
+    "imageAlt": "The episodes row inside the player, available in fullscreen.",
+    "body": "Some videos come in parts. When a video has episodes, they’re listed as numbered cards under the player, and the one playing is marked.\n\n## Episodes inside the player\n\nThe Episodes button in the player controls opens a row of episode cards over the video. It works in fullscreen, so you can switch episode without leaving it. Picking one switches in place and keeps fullscreen on.\n\n## Next episode, automatically\n\nWhen an episode ends, a short countdown starts for the next one. Let it run, or press play on it straight away.\n\n## It remembers\n\nThe episode you’re on is part of the page’s address, so a reload or a shared link opens the same episode. The video title shows the episode number too.\n\nWhen a video has no more episodes, Up next takes over with related videos from the same site."
+  },
+  {
+    "slug": "comments-guide",
+    "title": "Comments: post, like and sort",
+    "summary": "Signed-in viewers can comment under any video, like other comments, sort by Top or Newest and delete their own.",
+    "category": "Watching",
+    "tags": [
+      "Comments"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-12T11:00:00Z",
+    "image": "/covers/comments-guide.svg",
+    "imageAlt": "The comments section under a video.",
+    "body": "Under every video there’s a comments section. Sign in and the box at the top is yours to write in.\n\n## Like and sort\n\nTap the thumb on a comment to like it. Sort by Top to see the most-liked comments first, or by Newest to follow the conversation as it happens.\n\n## Changed your mind?\n\nYou can delete any comment you wrote from its menu."
+  },
+  {
+    "slug": "shorts-feed",
+    "title": "Shorts: swipe through quick videos",
+    "summary": "Shorts are short vertical videos in a feed of their own. Swipe up for the next one, tap for sound, and share any short with its own link.",
+    "category": "Shorts",
+    "tags": [
+      "Shorts",
+      "Keyboard shortcuts"
+    ],
+    "author": "iplays.link team",
+    "publishedAt": "2026-11-22T13:20:00Z",
+    "image": "/covers/shorts-feed.svg",
+    "imageAlt": "The Shorts feed on a phone.",
+    "body": "Shorts are quick vertical videos. They appear as a shelf near the top of the videos page; tap one and the full Shorts feed opens on it.\n\n## Swipe, tap, repeat\n\nSwipe up for the next short and down for the one before. Each short plays when it fills the screen and pauses when you move on.\n\nShorts start muted, because browsers don’t allow sound until you’ve tapped the page. Tap the speaker once and sound stays on for the rest of the feed.\n\n## On a laptop\n\nUse the arrow keys or Page Up and Page Down to move between shorts, and M to mute or unmute.\n\n## Share a short\n\nEvery short has its own address, so the link in your address bar opens that exact short for whoever you send it to."
+  },
+  {
+    "slug": "player-settings-menu",
+    "title": "Inside the settings menu: quality, speed, audio and subtitles",
+    "summary": "The gear button in the player holds quality, playback speed, audio tracks, subtitles, a link to the current moment and stats for nerds.",
+    "category": "Player",
+    "tags": [
+      "Quality",
+      "Subtitles"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-21T10:00:00Z",
+    "image": "/covers/player-settings-menu.svg",
+    "imageAlt": "The player’s settings menu, open over a video.",
+    "body": "Press the gear in the player’s controls to open its settings. What’s in the menu depends on the video.\n\n## Quality\n\nAuto picks the best quality your connection can keep playing smoothly, and changes it as your connection changes. Pick a fixed quality, such as 720p, to hold it there.\n\n## Speed, audio and subtitles\n\nSpeed goes from a quarter speed up to double. Videos with more than one audio track list them under Audio. Subtitles lists every language the video has; turn them on or off with C on a keyboard.\n\n## Copy link at current time\n\nThis copies a link that opens the video at the moment you’re watching, handy for showing someone exactly the bit you mean.\n\n## Stats for nerds\n\nShows the stream’s format, resolution, bitrate and buffer. Useful if a video stutters and you want to see why."
+  },
+  {
+    "slug": "keyboard-shortcuts",
+    "title": "Every keyboard shortcut in the player",
+    "summary": "Play, skip, change volume, go fullscreen and step frame by frame without touching the mouse. Press ? in the player to see them all.",
+    "category": "Player",
+    "tags": [
+      "Keyboard shortcuts"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-19T16:10:00Z",
+    "image": "/covers/keyboard-shortcuts.svg",
+    "imageAlt": "The shortcuts card, opened with the ? key.",
+    "body": "The player works from the keyboard. You don’t need to remember all of this: press ? while a video is open and the list appears over it.\n\n## Playing and skipping\n\nSpace or K plays and pauses. J and L jump back or forward 10 seconds; the left and right arrows jump 5. The number keys 0 to 9 jump to that tenth of the video, so 5 is halfway.\n\n## Sound and screen\n\nThe up and down arrows change the volume and M mutes. F goes fullscreen, I opens picture-in-picture and C turns subtitles on or off.\n\n## For the details\n\nThe < and > keys slow down or speed up playback. While paused, , and . step one frame back or forward. Home and End jump to the start and end; on a live stream, End takes you back to live.\n\nEscape closes any menu that’s open."
+  },
+  {
+    "slug": "resume-and-share-time",
+    "title": "Pick up where you left off, and share the exact moment",
+    "summary": "The player remembers how far you got in each video, and a link can open a video at any second you choose.",
+    "category": "Player",
+    "tags": [
+      "Resume"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-15T09:15:00Z",
+    "image": "/covers/resume-and-share-time.svg",
+    "imageAlt": "Resuming a video part-way through.",
+    "body": "Close a video half-way through and come back later: it starts where you stopped. This works per video, so you can have several on the go at once.\n\n## Start at a set time\n\nAdd t= and a number of seconds to a video’s address to open it at that point. The easiest way is Copy link at current time in the settings menu, which builds the link for you.\n\n## Your volume, remembered\n\nThe player also remembers your volume between videos, so you don’t have to turn it down every time."
+  },
+  {
+    "slug": "pip-fullscreen-touch",
+    "title": "Picture-in-picture, fullscreen and double-tap to skip",
+    "summary": "Keep a video playing in a small window while you do something else, and skip on a phone with a double tap.",
+    "category": "Player",
+    "tags": [
+      "Picture-in-picture"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-11T14:00:00Z",
+    "image": "/covers/pip-fullscreen-touch.svg",
+    "imageAlt": "A video in a picture-in-picture window.",
+    "body": "Picture-in-picture pops the video out into a small window that stays on top while you use other tabs or apps. Use the button in the controls or press I.\n\n## Fullscreen\n\nThe fullscreen button, F or a double-click on the video fill the screen. Episodes and the settings menu work in fullscreen too.\n\n## On a phone\n\nDouble-tap the right side of the video to skip forward and the left side to go back. Tap once to show or hide the controls."
+  },
+  {
+    "slug": "stream-player-formats",
+    "title": "The stream player plays HLS, DASH, MP4 and more",
+    "summary": "Paste any stream address into the Player and it picks the right engine for it.",
+    "category": "Player",
+    "tags": [
+      "Streams",
+      "Quality"
+    ],
+    "author": "Player Team",
+    "publishedAt": "2026-11-08T10:30:00Z",
+    "image": "/covers/stream-player-formats.svg",
+    "imageAlt": "The stream player with a pasted HLS link.",
+    "body": "The player behind every video here also has [a page of its own](/play/). Paste the address of a live or on-demand stream and it plays in your browser.\n\n## Formats it plays\n\nHLS (.m3u8) and MPEG-DASH (.mpd), live or on demand; FLV and MPEG-TS; and anything the browser plays by itself, such as MP4, WebM, MOV and audio files.\n\nIf a link has no file extension, the player tries the browser first, then HLS, then DASH, until one works.\n\n## Live streams\n\nLive streams show a live button and let you scrub back through the part of the stream that’s still available. Press the button, or End, to return to live.\n\nThe stream’s server has to allow playback from other sites. RTMP and RTSP streams can’t play in a browser."
+  },
+  {
+    "slug": "plans-compared",
+    "title": "Free or Pro: which plan is yours?",
+    "summary": "Two plans, one account number. Here’s what each one includes, and how to move up.",
+    "category": "Plans",
+    "tags": [
+      "Pro",
+      "Free account"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-25T09:00:00Z",
+    "image": "/covers/plans-compared.svg",
+    "imageAlt": "The two plans side by side.",
+    "body": "Every iplays.link account is on one of two plans. You can see yours on your [Profile](/profile/).\n\n## Free\n\nEvery new account starts on Free. It includes the videos, Shorts, the Terabox Player and comments, with ads, plus five video or photo searches a day. All it takes is your name and a quick captcha.\n\n## Pro\n\nPro is everything in Free without the ads and with no daily search limit, plus special videos for Pro members, early access to new videos and priority support. Get it from your Profile.\n\n> Free to watch, Pro to watch without ads."
+  },
+  {
+    "slug": "pro-ad-free",
+    "title": "Pro: no ads, unlimited searches and special videos",
+    "summary": "What Pro adds to your account, how the one-time plans work and how to upgrade.",
+    "category": "Plans",
+    "tags": [
+      "Pro",
+      "Ad-free"
+    ],
+    "author": "iplays.link team",
+    "publishedAt": "2026-11-17T08:45:00Z",
+    "image": "/covers/member-pro-ad-free.svg",
+    "imageAlt": "The Upgrade to Pro dialog.",
+    "body": "Pro takes the ads off every video and every page, and opens up videos made only for Pro members.\n\n## What you get\n\nNo ads. As many video and photo searches as you like. Special videos for Pro members. Early access to new videos before everyone else. Priority support when something goes wrong.\n\n## Prices\n\nEvery plan is a one-time payment, with nothing to cancel. Lifetime is the best value: paid once, and Pro stays on for good. If you’d like to try it first, pick a shorter pass. Your Profile shows today’s prices.\n\n## How to upgrade\n\nOpen your [Profile](/profile/), press Get Pro and pick a plan. You pay right there, and your account switches to Pro as soon as the payment is confirmed, usually within a few seconds."
+  },
+  {
+    "slug": "ad-blocker-notice",
+    "title": "Why Free asks you to turn off your ad blocker",
+    "summary": "Ads are what pay for the Free plan. If an ad blocker is on, the site asks you to turn it off or switch to Pro.",
+    "category": "Plans",
+    "tags": [
+      "Ad-free",
+      "Free account"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-10T13:00:00Z",
+    "image": "/covers/ad-blocker-notice.svg",
+    "imageAlt": "The ad blocker notice.",
+    "body": "The Free plan costs nothing because it shows ads. When the site sees that ads are being blocked, it shows a notice instead of the page.\n\n## What to do\n\nTurn off your ad blocker for this site, or pause it, and reload the page. Everything comes back straight away. Some VPN and DNS apps block ads too, so if the notice stays, pause those as well.\n\nIf you’d rather not see ads at all, Pro is ad-free and never shows this notice.\n\n## Pro members\n\nPro accounts aren’t checked. If you see the notice, choose Sign in on it and enter your account number. If you’ve just paid for Pro, the notice stays away while the payment is being confirmed."
+  },
+  {
+    "slug": "create-your-account",
+    "title": "Create your free account in under a minute",
+    "summary": "All it takes is your name and a quick captcha. You get an account number, which is your login, so keep it somewhere safe.",
+    "category": "Getting started",
+    "tags": [
+      "Account number",
+      "Free account"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-13T09:00:00Z",
+    "image": "/covers/create-your-account.svg",
+    "imageAlt": "The account number, shown after registering.",
+    "body": "Creating an account takes two things: your full name and a quick captcha to show you’re a person. There’s no email and no password.\n\n## Your account number\n\nWhen you register, you get a 16-character account number in four groups, like xxxx-xxxx-xxxx-xxxx. Copy it and keep it somewhere safe: it’s the only way to sign in. While you’re signed in, you can see it again on your [Profile](/profile/).\n\n## Which plan you get\n\nYou start on Free, which includes the videos, with ads. You can go Pro any time from your [Profile](/profile/). See [Free or Pro](/blog/plans-compared/) for the details."
+  },
+  {
+    "slug": "account-number-sign-in",
+    "title": "Your account number is your login: how to keep it safe",
+    "summary": "Signing in takes your account number and a captcha. Treat the number like a password: anyone who has it can use your account.",
+    "category": "Getting started",
+    "tags": [
+      "Account number"
+    ],
+    "author": "Support Team",
+    "publishedAt": "2026-11-09T11:30:00Z",
+    "image": "/covers/account-number-sign-in.svg",
+    "imageAlt": "The sign-in box with an account number.",
+    "body": "To sign in, press Sign in, type your account number and complete the captcha. That’s it.\n\n## Keep it safe\n\nYour account number works like a password. Save it in a password manager or a note only you can open, and don’t paste it into chats or comments. Forgot it? While you’re signed in, your [Profile](/profile/) shows it.\n\n## Staying signed in\n\nYou stay signed in on this browser. Each time you open the site it checks your account with the server, which keeps your session fresh and picks up plan changes, like an upgrade to Pro. If your session has ended, you’re signed out and can sign in again with your number."
+  }
+]

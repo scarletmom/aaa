@@ -9,11 +9,6 @@ import { SetupNotice, isSetupError } from "../ui/site.jsx";
 import { PlanBadge, UserId } from "../ui/members.jsx";
 import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
-const TABS = [
-  { value: "all", label: "All" },
-  { value: "videos", label: "Videos site" },
-  { value: "news", label: "News site" },
-];
 const AD_FILTERS = [
   { value: "all", label: "All visits" },
   { value: "blocked", label: "Ads blocked" },
@@ -193,8 +188,6 @@ export default function Visits() {
   const user = params.get("user") || "";
   const ads = pickParam(params, "ads", AD_FILTERS.map((f) => f.value), "all");
   const setAds = (value) => setFilter("ads", value, { fallback: "all" });
-  const site = pickParam(params, "site", TABS.map((t) => t.value), "all");
-  const setSite = (value) => setFilter("site", value, { fallback: "all" });
   const [data, setData] = useState(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -202,7 +195,7 @@ export default function Visits() {
   const request = useRef(0);
 
   const url = (before) =>
-    `/api/visits?${new URLSearchParams({ site, q: query, ...(user ? { user } : {}), ...(ads !== "all" ? { ads } : {}), ...(before ? { before } : {}) })}`;
+    `/api/visits?${new URLSearchParams({ q: query, ...(user ? { user } : {}), ...(ads !== "all" ? { ads } : {}), ...(before ? { before } : {}) })}`;
 
   const setQuery = (value) => setFilter("q", value, { replace: true });
 
@@ -221,7 +214,7 @@ export default function Visits() {
       query ? 300 : 0
     );
     return () => clearTimeout(timer);
-  }, [site, query, user, ads]);
+  }, [query, user, ads]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -257,11 +250,6 @@ export default function Visits() {
       </div>
 
       {data?.member && <MemberSummary member={data.member} onClear={() => pickMember("")} />}
-      {data && user && !data.linked && (
-        <div className="reel-banner" role="status">
-          <span>Visits get linked to members once the videos server has restarted with this update. Showing all visits for now.</span>
-        </div>
-      )}
 
       {summary && (
         <>
@@ -308,14 +296,6 @@ export default function Visits() {
         </>
       )}
 
-      <div className="content-tabs" role="tablist" aria-label="Filter by site">
-        {TABS.map((item) => (
-          <button key={item.value} type="button" role="tab" aria-selected={site === item.value} className="content-tab" onClick={() => setSite(item.value)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
-
       <div className="content-toolbar">
         <TextInput
           type="search"
@@ -339,15 +319,11 @@ export default function Visits() {
         <div className="empty-state">
           <h2>{query || user || ads !== "all" ? "No visits match" : "No visits yet"}</h2>
           <p>
-            {data.adsPending
-              ? "Visits get their ad blocker result once the videos server has restarted with this update."
-              : query
+            {query
               ? `Nothing matches “${query}”`
               : ads !== "all"
               ? `No visits with ads ${ads === "blocked" ? "blocked" : "not blocked"} yet`
-              : data.waiting
-                ? "The videos server creates the visits table on its next start. Visits show up here once people open the sites."
-                : "Visits show up here once people open the videos or news site"}
+              : "Visits show up here once people open the blogsite"}
           </p>
         </div>
       ) : (
@@ -394,7 +370,7 @@ export default function Visits() {
                   </span>
                   <span className="visit-cell col-page">
                     <span className="visit-main mono">{v.path || "/"}</span>
-                    <span className="visit-sub">{v.site === "news" ? "News site" : "Videos site"}</span>
+                    {v.site === "videos" && <span className="visit-sub">Old videos site</span>}
                   </span>
                   <span className="visit-cell">
                     <AdBlockCell blocked={v.adBlocked} />

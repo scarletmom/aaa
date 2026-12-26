@@ -19,8 +19,9 @@ function canonicalTeraboxUrl(value) {
   }
 }
 
-const siteUrl = () => context.current().siteUrl;
 const blogsiteUrl = () => context.current().blogsiteUrl;
+/** The post's page on the blogsite, or "" when no blogsite is set. */
+const postUrl = (tag) => (blogsiteUrl() ? `${blogsiteUrl()}/videos/?v=${encodeURIComponent(tag)}` : "");
 
 const trim = (value, max) => String(value ?? "").trim().slice(0, max);
 const isOn = (value) => value === true || value === 1 || /^(true|1|yes|on)$/i.test(trim(value, 8));
@@ -103,8 +104,8 @@ async function createPost(body, { renameTakenTag = false } = {}) {
 
 module.exports = {
   HTTP_URL,
-  siteUrl,
   blogsiteUrl,
+  postUrl,
   TERABOX_KEY,
   TERABOX_DURATION,
   InputError,

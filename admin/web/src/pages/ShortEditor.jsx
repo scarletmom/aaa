@@ -7,7 +7,7 @@ import { Button, Switch, TextInput } from "../ui/controls.jsx";
 import { Field, SaveBar } from "../ui/form.jsx";
 import { CategorySelect, NO_CATEGORY } from "../ui/categories.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
-import { SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
+import { PreviewLink, SetupNotice, Thumb, isSetupError } from "../ui/site.jsx";
 import { DetailsBack, HeaderActions } from "../layout/headerBack.jsx";
 
 const EMPTY = { title: "", videoUrl: "", thumbnail: "", categoryId: NO_CATEGORY, free: false };
@@ -179,7 +179,7 @@ export default function ShortEditor() {
             hint={
               form.free
                 ? "Anyone can play it. Free shorts come first in the Shorts feed; after them, viewers without Pro see “Shorts are for Pro”."
-                : "Member Pro only. Turn this on for the few shorts everyone can try."
+                : "Pro only. Turn this on for the few shorts everyone can try."
             }
           >
             <Switch checked={form.free} onChange={(free) => set({ free })} label="Free preview" />
@@ -192,6 +192,7 @@ export default function ShortEditor() {
             <Thumb src={form.thumbnail} duration={short?.durationSeconds} size="short-lg" />
             {!isNew && short && (
               <div className="preview-meta">
+                {short.shareUrl && <PreviewLink label="Short link" url={short.shareUrl} />}
                 <dl className="preview-facts">
                   <div>
                     <dt>Visibility</dt>

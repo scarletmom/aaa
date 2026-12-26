@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh all | ./run.sh <app>...   apps: admin server videos blogsite
+# Usage: ./run.sh all | ./run.sh <app>...   apps: admin server web
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-APPS="admin server videos blogsite"
+APPS="admin server web"
+SERVER_PORT="${SERVER_PORT:-3001}"
 
 usage() {
   cat <<EOF
@@ -11,12 +12,11 @@ Usage: $0 all
        $0 <app> [app...]
 
 Apps:
-  admin     linkproxy API :5678 + editor http://localhost:5173
-  server    videos API     http://localhost:3000
-  videos    videos site    http://localhost:4000
-  blogsite  news site      http://localhost:5174 (Next.js, player at /player/)
+  admin     workflow API :5678 + editor http://localhost:5173
+  server    API            http://localhost:$SERVER_PORT (change with SERVER_PORT=...)
+  web       website        http://localhost:5174 (Next.js, player at /player/)
 
-Example: $0 videos blogsite server
+Example: $0 web server
 EOF
 }
 
@@ -24,30 +24,24 @@ command_for() {
   case "$1" in
     admin)    echo "npm run dev" ;;
     server)   echo "npm run dev" ;;
-    videos)   echo "npm run config && npm start" ;;
-    blogsite) echo "npm run dev" ;;
+    web) echo "npm run dev" ;;
   esac
 }
 
 dir_for() {
-  case "$1" in
-    blogsite) echo "$ROOT/blogsite/web" ;;
-    *)       echo "$ROOT/$1" ;;
-  esac
+  echo "$ROOT/$1"
 }
 
-SERVER_URL=http://localhost:3000
-VIDEOS_URL=http://localhost:4000
-BLOGSITE_URL=http://localhost:5174
+SERVER_URL=http://localhost:$SERVER_PORT
+WEB_URL=http://localhost:5174
 
-# Each app's .env may still name other hosts or the old static blogsite on :8000. Real environment
-# variables win over .env in all three apps, so these keep the URLs in step with the ports above.
+# Each app's .env may still name other hosts. Real environment
+# variables win over .env in all three, so these keep the URLs in step with the ports above.
 env_for() {
   case "$1" in
-    admin)    echo "SITE_URL=$VIDEOS_URL" ;;
-    server)   echo "PUBLIC_URL=$SERVER_URL VIDEOS_SITE_URL=$VIDEOS_URL NEWS_SITE_URL=$BLOGSITE_URL" ;;
-    videos)   echo "API_URL=$SERVER_URL BLOGSITE_URL=$BLOGSITE_URL" ;;
-    blogsite) echo "NEXT_PUBLIC_API_URL=$SERVER_URL" ;;
+    admin)    echo "BLOGSITE_URL=$WEB_URL" ;;
+    server)   echo "PORT=$SERVER_PORT PUBLIC_URL=$SERVER_URL NEWS_SITE_URL=$WEB_URL" ;;
+    web) echo "NEXT_PUBLIC_API_URL=$SERVER_URL" ;;
   esac
 }
 
@@ -55,8 +49,7 @@ color_for() {
   case "$1" in
     admin)    echo 35 ;;
     server)   echo 33 ;;
-    videos)   echo 36 ;;
-    blogsite) echo 32 ;;
+    web) echo 32 ;;
   esac
 }
 
@@ -70,7 +63,7 @@ for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
     all) selected="$APPS" ;;
-    admin|server|videos|blogsite)
+    admin|server|web)
       case " $selected " in *" $arg "*) ;; *) selected="$selected $arg" ;; esac ;;
     *) echo "Unknown app: $arg" >&2; usage >&2; exit 1 ;;
   esac

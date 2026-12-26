@@ -1,5 +1,6 @@
 const express = require("express");
 const db = require("./db");
+const { DUPLICATE_KEY } = require("./pg");
 const posts = require("./posts");
 const categories = require("./categories");
 const { parseDuration, probeDuration } = require("./media");
@@ -10,11 +11,12 @@ const shorts = require("./shorts");
 const teraboxVideos = require("./teraboxVideos");
 const teraboxImport = require("./teraboxImport");
 const postImport = require("./postImport");
+const shortsImport = require("./shortsImport");
 const proPlans = require("./proPlans");
+const blog = require("./blog");
 
 const {
   HTTP_URL,
-  siteUrl,
   blogsiteUrl,
   TERABOX_KEY,
   TERABOX_DURATION,
@@ -108,12 +110,11 @@ const router = express.Router();
 router.get("/site", (req, res) =>
   res.json({
     database: db.configured,
-    siteUrl: siteUrl(),
     blogsiteUrl: blogsiteUrl(),
   })
 );
 
-router.use(["/posts", "/categories", "/visits", "/users", "/shorts", "/terabox-videos", "/pro-plans"], (req, res, next) => {
+router.use(["/posts", "/categories", "/visits", "/users", "/shorts", "/terabox-videos", "/pro-plans", "/blog"], (req, res, next) => {
   if (db.configured) return next();
   res.status(503).json({ error: "The website database is not configured.", code: "no_database" });
 });
@@ -151,7 +152,7 @@ router.put(
     checked(values, errors);
 
     values.durationSeconds ??= await probeDuration(values.realUrl);
-    await posts.update(tag, values);
+    if (!(await posts.update(tag, values))) return res.status(404).json({ error: "Post not found" });
     res.json(await posts.get(tag));
   })
 );
@@ -241,6 +242,13 @@ router.delete(
 
 router.get("/shorts", handle(async (req, res) => res.json(await shorts.list())));
 
+router.get("/shorts/thumbnail-uploads", (req, res) => res.json(shortsImport.thumbnailUploads.status()));
+
+router.post(
+  "/shorts/import",
+  handle(async (req, res) => res.json(withoutItems(await shortsImport.importCsv(String(req.body?.csv ?? "")))))
+);
+
 router.get(
   "/shorts/:id",
   handle(async (req, res) => {
@@ -310,8 +318,8 @@ router.put(
       await teraboxVideos.update(existing.id, values);
     } catch (err) {
       // Saved by someone else between the checks and this update.
-      if (err.code !== "ER_DUP_ENTRY") throw err;
-      const field = String(err.message).includes("uq_terabox_videos_url") ? "teraboxUrl" : "key";
+      if (err.code !== DUPLICATE_KEY) throw err;
+      const field = err.constraint === "uq_terabox_videos_url" ? "teraboxUrl" : "key";
       throw new InputError({ [field]: field === "key" ? "Another video already uses this key." : "Another video already has this Terabox URL." });
     }
     res.json(await teraboxVideos.get(existing.id));
@@ -332,11 +340,27 @@ router.get(
   })
 );
 
+const blogPost = (res, post, status = 200) => (post ? res.status(status).json(post) : res.status(404).json({ error: "Post not found" }));
+
+router.get("/blog", handle(async (req, res) => res.json(await blog.list({ withBody: req.query.body === "1" }))));
+router.get("/blog/:id", handle(async (req, res) => blogPost(res, await blog.get(req.params.id))));
+router.post("/blog", handle(async (req, res) => blogPost(res, await blog.create(req.body || {}), 201)));
+router.put("/blog/:id", handle(async (req, res) => blogPost(res, await blog.update(req.params.id, req.body || {}))));
+router.delete("/blog/:id", handle(async (req, res) => res.json({ deleted: await blog.remove(req.params.id) })));
+
 router.get("/pro-plans", handle(async (req, res) => res.json(await proPlans.list())));
 
 router.put("/pro-plans", handle(async (req, res) => res.json(await proPlans.replaceAll(req.body))));
 
 router.put("/users/:key/plan", handle(async (req, res) => res.json(await accounts.setPlan(req.params.key, req.body))));
+router.get(
+  "/users/:key/number",
+  handle(async (req, res) => {
+    const accountNumber = await accounts.loginNumber(req.params.key);
+    res.set("Cache-Control", "no-store");
+    res.json({ accountNumber });
+  })
+);
 router.post(
   "/users/:key/new-number",
   handle(async (req, res) => {

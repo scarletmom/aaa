@@ -9,20 +9,7 @@ const variables = require("./variables");
 const MAX_EXECUTIONS = Number(process.env.MAX_EXECUTIONS) || 100;
 const MAX_STORED_STRING = 100 * 1024;
 
-const CREATE_WORKFLOWS = `
-CREATE TABLE IF NOT EXISTS workflows (
-  id          VARCHAR(32)   NOT NULL,
-  name        VARCHAR(120)  NOT NULL,
-  slug        VARCHAR(64)   NOT NULL,
-  is_active   TINYINT(1)    NOT NULL DEFAULT 0,
-  definition  MEDIUMTEXT    NOT NULL,
-  created_at  TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  updated_at  TIMESTAMP(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_workflows_slug (slug)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
-// Workflows live in MySQL when a database is configured, so the videos server can read and run
+// Workflows live in the database when one is configured, so the server can read and run
 // them; otherwise in data/workflows/*.json. Either way they're mirrored in memory for fast reads.
 // fullRuns keeps untrimmed copies of the latest runs, so a single-step run sees the same data a full run did.
 const MAX_FULL_RUNS = 20;
@@ -79,10 +66,10 @@ function fromRow(row) {
 }
 
 const dbBackend = {
-  name: "mysql",
+  name: "postgres",
   async load() {
-    await db.getPool().query(CREATE_WORKFLOWS);
-    const [rows] = await db.getPool().query("SELECT id, name, slug, is_active, definition, created_at, updated_at FROM workflows");
+    await db.ensureSchema();
+    const { rows } = await db.getPool().query("SELECT id, name, slug, is_active, definition, created_at, updated_at FROM workflows");
     const loaded = rows.map(fromRow);
     // One-time move of workflows saved as files before the database was set up.
     if (!loaded.length && context.current().isDefault) {
@@ -90,7 +77,7 @@ const dbBackend = {
         await this.write(workflow);
         loaded.push(workflow);
       }
-      if (loaded.length) console.log(`Moved ${loaded.length} workflow file(s) from ${workflowDir()} into MySQL`);
+      if (loaded.length) console.log(`Moved ${loaded.length} workflow file(s) from ${workflowDir()} into the database`);
     }
     return loaded;
   },
@@ -98,9 +85,9 @@ const dbBackend = {
     const definition = JSON.stringify({ nodes: workflow.nodes, connections: workflow.connections, usage: workflow.usage, menu: workflow.menu });
     await db.getPool().query(
       `INSERT INTO workflows (id, name, slug, is_active, definition, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), slug = VALUES(slug), is_active = VALUES(is_active),
-         definition = VALUES(definition), updated_at = VALUES(updated_at)`,
-      [workflow.id, workflow.name, workflow.slug, workflow.active ? 1 : 0, definition, new Date(workflow.createdAt), new Date(workflow.updatedAt)]
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, slug = EXCLUDED.slug, is_active = EXCLUDED.is_active,
+         definition = EXCLUDED.definition, updated_at = EXCLUDED.updated_at`,
+      [workflow.id, workflow.name, workflow.slug, workflow.active, definition, new Date(workflow.createdAt), new Date(workflow.updatedAt)]
     );
   },
   async delete(id) {

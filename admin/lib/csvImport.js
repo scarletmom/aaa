@@ -104,9 +104,8 @@ async function importRows({ target, data, source, uploadThumbnails, columns, eva
 function decorate(target, items, source) {
   if (target === "shorts") return items.map((item) => ({ ...item, source: String(source ?? "").trim() }));
   if (target !== "content") return items;
-  const { siteUrl } = require("./site/inputs");
-  const base = siteUrl();
-  return items.map((item) => ({ ...item, viewUrl: base ? `${base}/r/${encodeURIComponent(item.postTag)}` : "" }));
+  const { postUrl } = require("./site/inputs");
+  return items.map((item) => ({ ...item, viewUrl: postUrl(item.postTag) }));
 }
 
 module.exports = { importRows, TARGETS };

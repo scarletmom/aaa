@@ -30,51 +30,53 @@ Every list filter (search, tabs, sort, category, page) is kept in the address, s
 through them and a reload or shared link shows the same list. `/workflows` lists workflows and `/workflows/<id>` opens one in the
 full-screen editor. Set `SITE_NAME` in `.env` to name the website in the sidebar and sign-in page.
 
-Workflows are stored in the MySQL `workflows` table when a database is configured (see below), so
+Workflows are stored in the PostgreSQL `workflows` table when a database is configured (see below), so
 the videos `server` can read and run them; the table is created on first start, and any workflow
 files already in `data/workflows/` are moved into it once. Without a database they stay as JSON in
 `data/workflows/`. The last 100 executions are kept in memory.
 
 ## Website admin (Content and Categories)
 
-Studio replaces link-gate's `/admin` for posts and categories. It reads and writes the same MySQL
-tables (`resources`, `categories`) directly; link-gate still creates and migrates them, so Studio
-never changes those two tables.
+Studio replaces link-gate's `/admin` for posts and categories. It uses the server's
+PostgreSQL database; whichever of the two starts first creates the tables (`lib/site/schema.js`) and runs any new `lib/site/migrations.js` entries. To bring
+the content over from a MySQL backup, see "Moving from MySQL" in `server/README.md`.
 
-Copy `DATABASE_URL` (or the `MYSQL_*` variables) and `MYSQL_CA_CERT` from link-gate's
-`server/.env` into this app's `.env`. Set `SITE_URL` to the videos site for the **Copy link** buttons (`/r/<tag>`), and `BLOGSITE_URL` to the blogsite for the **Visit site** buttons (`/videos/?v=<tag>`). Without a database the two
+Copy `DATABASE_URL` (or the `POSTGRES_*` variables) and `POSTGRES_CA_CERT` from the server's
+`.env` into this app's `.env`. Set `BLOGSITE_URL` to the blogsite for each video's **Short link** (`/<code>`), **Copy full link** and **Visit site** (`/videos/?v=<tag>`). Without a database the two
 sections show a setup notice and Workflows keep working.
 
-- **Content**: posts in `/r` order with views, length, category and visibility. Arrows reorder
+- **Content**: posts in site order with views, length, category and visibility. Arrows reorder
   (only with no filter or search), the eye icon disables or re-enables a post, and the details page
   edits it. A blank video length is read from the `.m3u8` on save. The Real URL is a plain link marked
   **Player** (a stream the news player plays, the default) or **Iframe** (a page shown in an iframe inside
-  the news player), saved in the `real_url_type` column that the app adds on first use. Delivery workflows
+  the news player), saved in the `real_url_type` column. Delivery workflows
   always run on Player URLs. An Iframe URL is shown as is unless the post's **Run workflow** box is ticked
   (the `run_workflow` column, off by default); then the iframe shows what the matching workflow returns.
   **Visit** runs the post's Real URL through the active workflows the way link-gate's `/final` did with
   signers (`/embed/` links pass through, a `/player/?url=` link has its inner URL resolved and re-wrapped)
   and opens where a visitor would land, skipping the gate. Runs show in the workflow's History.
   **Import CSV** adds many posts at once from pasted text or a file with `title, description, real_url, thumbnail,
-  category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled` (header row optional, any
+  category, duration, views, created_at, post_tag, real_url_type, run_workflow, enabled, access_level` (header row optional, any
   column order with one; only the first three are required). Category is a name or id of an existing category, a blank
   `post_tag` is built from the title (a random `p-…` tag when the title has no Latin letters or digits), `real_url_type`
-  is `player` (default) or `iframe`, `run_workflow` defaults to no and `enabled` to yes. `duration`, `views` and
+  is `player` (default) or `iframe`, `run_workflow` defaults to no, `enabled` to yes and
+  `access_level` to `default` (or `free`, `pro`). `duration`, `views` and
   `created_at` read the same formats as the Terabox import; a blank duration stays blank (it isn't probed). New posts go
   to the top of the list in the file's order. Rows whose post_tag or real_url is already saved, or appears earlier in
   the file, are skipped and listed by row number. Thumbnails are then re-hosted through `reel-thumbnail` exactly as for
   Terabox videos below (`GET /api/posts/thumbnail-uploads` for progress).
 - **Categories**: name, picture and the posts in each. Picking a post that is already in another
   category moves it.
-- **Users**: members of the news and videos sites from the videos server's `accounts` table, with their
-  plan, last sign-in and devices. Opening one changes the plan: Member, Member Lite, or Member Pro for
-  good or until a date. Only `role` and `pro_until` are written, like a Pro purchase, and the member gets
-  it on their next page load. Search matches names; it also finds an account number when the server's
-  `ACCOUNT_PEPPER` is in this app's `.env` (numbers are stored only as keys made with it). Each row shows
+- **Users**: the blogsite's accounts, from the server's `accounts` table, with their
+  plan, last sign-in and devices. Opening one changes the plan: Free, or Pro for good or until
+  a date. Only `role` and `pro_until` are written, like a Pro purchase, and the member gets
+  it on their next page load. Search matches names and saved account numbers;
+  with the server's `ACCOUNT_PEPPER` in this app's `.env` it also finds a number that isn't saved yet. Each row shows
   where the member was last seen, and **Visits** in the plan dialog opens their visits. The dialog also
-  shows the member's user ID (their public id). A lost login number can't be recovered, so **New login
+  shows the member's user ID (their public id). **Show login number** shows the number they log in with, or says it
+  isn't saved yet (accounts from before numbers were stored, until their next sign-in). **New login
   number** issues another, like the site's own "new number": the old one stops working, every device is
-  signed out, and the account keeps its plan, Pro time, payments and visits. The number is shown once. It
+  signed out, and the account keeps its plan, Pro time, payments and visits. It
   needs `ACCOUNT_PEPPER` and refuses to run unless it matches the server's (`server_settings`).
 - **Visits**: page views with a member's name on the ones made while signed in. Picking a name (or
   `/visits?user=<public id>`) lists that member's visits, plus those from the same browsers while signed
@@ -82,28 +84,60 @@ sections show a setup notice and Workflows keep working.
   column says whether ads were blocked on it, and the **Ad blocker** filter (`/visits?ads=blocked` or
   `ads=clear`) lists only those. The **Ad blocker** card shows the share of last week's visitors who blocked ads, by browser, and a member's page shows how often they did.
 
+### Export CSV
+
+Content, Shorts, Terabox videos, Blog and Categories have **Export CSV**: tick the columns, pick the rows (the selected
+ones, those matching the filters, or all) and the file downloads. The ticked columns are remembered per table in the browser. The
+headers of Content, Shorts and Terabox videos are the ones their **Import CSV** reads, so an exported file can be
+imported in another workspace. Content's categories must exist there first, and a post's free version isn't linked
+again. Blog and Categories only export.
+
+### Moving workflows
+
+**Export** on the Workflows page downloads the ticked workflows as one JSON file; a workflow's ⋯ menu exports just that one.
+**Import** reads such a file and lists what is in it before saving. A workflow whose id is already there is added
+as a copy, or replaced if you choose so, which keeps its `/hook/` address and whether it is on. Added workflows start
+paused. Run Workflow steps follow the workflows imported with them, and the dialog names the variables and
+workflows that are missing. Variables, `/run` API keys and history aren't in the file, but a key typed straight into
+a step is.
+
 ## Workspaces
 
-One Studio can run several projects. Each workspace has its own MySQL database, so its posts, categories,
+One Studio can run several projects. Each workspace has its own PostgreSQL database, so its posts, categories,
 shorts, Terabox videos, members, visits, workflows and variables are separate; the default workspace is the
 database in `.env`. Pick one with the switcher next to the logo (Settings → Workspaces on phones). Each tab keeps
 the workspace it was opened in, and a new tab opens the last one picked.
 
-To add one, create an empty MySQL database, then **Workspaces → New workspace** and paste its URL. Studio copies
-the default database's tables into it with no rows (link-gate's `resources` and `categories`, the videos server's
-tables and its own), adds the built-in Reel to post and Terabox workflows (unwired, as `workflows:setup` makes
+To add one, create an empty PostgreSQL database, then **Workspaces → New workspace** and paste its URL. Studio creates
+its tables with no rows, adds the built-in Reel to post, Terabox and Photo Search workflows (unwired, as `workflows:setup` makes
 them), and saves the URL in the default database's `studio_workspaces` table, encrypted with `SECRETS_KEY`, so it
 reconnects on its own after a restart. Both `DATABASE_URL` and `SECRETS_KEY` are needed. The same TLS settings
-(`MYSQL_CA_CERT`, `MYSQL_SSL`) are used for every workspace, and a database already used by another workspace is
+(`POSTGRES_CA_CERT`, `POSTGRES_SSL`) are used for every workspace, and a database already used by another workspace is
 refused.
 
-The project's own videos server, videos site and blogsite run as usual with their `DATABASE_URL` set to the
-workspace's database; they need no changes. Its Videos site, Blogsite and Account pepper are set on the workspace
-instead of `SITE_URL`, `BLOGSITE_URL` and `ACCOUNT_PEPPER`. Its webhooks answer at `/ws/<id>/hook/<slug>` and
+The project's own server uses the workspace picked for it under [Apps](#apps), or the one whose database is in its
+`DATABASE_URL`. The workspace's Blogsite and Account pepper are set on the workspace instead of `BLOGSITE_URL` and
+`ACCOUNT_PEPPER`. Its webhooks answer at `/ws/<id>/hook/<slug>` and
 `/ws/<id>/resolve`, and its saved files are kept in `data/workspaces/<id>/media` and served at `/ws/<id>/media/`.
 `WF_` variables from the environment are readable by every workspace; Variables page values belong to one.
 **Remove from list** forgets a workspace without touching its database or files, so adding the same URL again
 brings it back.
+
+### Apps
+
+**Settings → Apps** says which workspace each site's server uses, so test, production and any later site can be moved from a
+dropdown. **New app** makes a key, shown once: put `STUDIO_URL` (this admin's address) and `APP_KEY` in that site's
+server and restart it once. The server asks `POST /app-config` with the key every 15 seconds (`server/run.js`), gets the
+workspace's database, account pepper and workflow address, and restarts on the new one when the choice changes. The page shows whether it
+is running, and why not when it can't start.
+
+- Moving a site changes its videos, members, Pro and history together, and everyone signs in again. Nothing is copied.
+- The key opens the workspace's database, so serve the admin over HTTPS. Only its hash is stored, in the default database's
+  `studio_apps`. It also runs the two workflows a site's server calls, `reel-download` and `photo-search`, and no other.
+- A workspace no server has used yet gets an account pepper by itself. One that already has members needs the one its
+  server used, under **Workspaces → Edit**. For the default workspace that is `ACCOUNT_PEPPER` in `.env`; without it the
+  server uses its own.
+- A workspace that an app uses can't be removed from the list.
 
 link-gate caches public pages in memory and only its own writes clear that cache, so after an edit
 here its pages can lag for up to about 10 minutes.
@@ -160,7 +194,7 @@ CSV text needs a header row for that.
 | Import into    | Columns                                                                  | A row is skipped when                               |
 | -------------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
 | Content        | the Content import's (`title`, `description`, `real_url`, … `post_tag`)  | its `post_tag` or `real_url` is already saved       |
-| Shorts         | `id, title, video_url, thumbnail, duration, category, created_at`        | its `id` was already imported from the same **Source**, or its `video_url` is already used |
+| Shorts         | `id, title, video_url, thumbnail, duration, category, created_at, access_level, enabled` | its `id` was already imported from the same **Source**, or its `video_url` is already used |
 | Terabox videos | the Terabox import's (`id, file_name, thumbnail, duration, views, created_at, url`) | its `id` (the key) or `url` is already saved |
 
 A row repeated in the data, or one that doesn't validate, is skipped too. The output is `{ target, added, skipped,
@@ -169,7 +203,7 @@ the rows that were added, with `viewUrl` for Content posts, so a later step can 
 nothing and isn't an error.
 
 For Shorts, `id` is the short's id in the API it came from, kept in the `remote_id` column next to `source`; the
-short still gets its own id. The first import adds both columns and a unique key on the pair, so the same id from
+short still gets its own id. The pair is unique, so the same id from
 two sources doesn't clash and shorts made by hand (no `remote_id`) are unaffected. Thumbnails are kept as given,
 and a blank duration stays blank, as in the Terabox import.
 
@@ -220,9 +254,9 @@ A field that is exactly one `{{ }}` keeps the value's type (object, number). Mix
 ## Use for
 
 Each workflow is set to **Delivery**, **Pipeline** or both (the **Use for** button in the editor).
-Delivery workflows answer matching URLs on `/resolve`, Visit and the videos site; Pipeline workflows
+Delivery workflows answer matching URLs on `/resolve`, Visit and the blogsite; Pipeline workflows
 can be run by a Run Workflow step. Delivery workflows can't use Run Workflow, Save File, Extract
-Frames, Create Post or `$env`, because the videos server's engine doesn't have them.
+Frames, Create Post or `$env`, because the server's engine doesn't have them.
 
 A Delivery workflow's Output can return more than `url`:
 
@@ -234,10 +268,10 @@ A Delivery workflow's Output can return more than `url`:
   the video and plays the one clicked; `url` is what plays first. Up to 300.
 - `resolve`: a link the viewer's browser calls just before playing, such as a Cloudflare Worker with a
   short-lived token. It must answer `{ "url": "…", "qualities": [{ "label": "1080p", "url": "…" }] }` and
-  allow the videos site in `Access-Control-Allow-Origin`. The player sends the viewer's account token as
+  allow the blogsite in `Access-Control-Allow-Origin`. The player sends the viewer's account token as
   `Authorization: Bearer <token>`, so the link must also answer the CORS preflight with
   `Access-Control-Allow-Headers: Authorization`. When it's set, `url` and `qualities` are ignored.
-  Only the videos site's player uses it; `/resolve`, Visit and the Telegram app don't.
+  Only the blogsite's player uses it; `/resolve`, Visit and the Telegram app don't.
 
 `$env` in expressions holds only the `WF_*` variables from the environment. Save File and Extract
 Frames need ffmpeg on the server.
@@ -279,7 +313,7 @@ so wherever that URL is a thumbnail (posts, shorts, Terabox videos, from here, t
 the sites' cards and lists load the small copy and the watch page keeps the full one. Thumbnails with no small
 copy show the full image, as before.
 
-Every reel that is downloaded is saved in the `reel_drafts` table (created on first use) with its progress,
+Every reel that is downloaded is saved in the `reel_drafts` table with its progress,
 so it shows under **Recent** on the Reel step and can be continued later from any device. Pasting a link
 that was already worked on offers to continue it; downloading the same reel again keeps its frame, matches
 and form unless it was already posted. Without a database the page works as before, kept in the browser tab.
@@ -308,9 +342,37 @@ them on the target's Variables page.
 Until you wire them, each one stops at a "Wire me" step with a clear error. These workflows are
 locked: they can't be deleted, and Pipeline must stay ticked. Similarity can be 0-1 or 0-100.
 
+## Blog
+
+**Blog** writes the website's posts (`blog_posts`): title, address, summary, cover, category, tags and the text, with a
+little Markdown. A post is public once **Published** is on and its date has come. Visitors see it at once; build and deploy
+`web/` again so search engines get its page.
+
+## Video Search on the website
+
+The server calls `reel-download` through `/run/reel-download`. Open that workflow in the editor, turn on **API → Expose
+as API** and put the key in the server's `REEL_DOWNLOAD_API_KEY`.
+
+## Photo Search on the website
+
+Photos and video frames that visitors search with go to one locked Pipeline workflow, created by `npm run workflows:setup`
+and copied by `workflows:copy`. The server calls it through `/run/photo-search`: **Expose as API** and put the key in the
+server's `PHOTO_SEARCH_API_KEY`.
+
+| Workflow id    | Input                                                                 | Output step must return                                       |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `photo-search` | `image` (at most 1000 px) and `imageSmall` (at most 300 px), both files: `{ data, mimeType, fileName, size }` | `[{ id, type, url, thumbnail, title, similarity }, …]`, one item per result |
+
+It has only its Input and Output steps; add yours between them. The Output step returns every item it receives, so end with
+one item per result (**Split** turns a list into items). No items means nothing was found. Similarity can be 0-1 or 0-100.
+Visitors see everything except `url`, which stays on the server. When a signed-in visitor presses Watch, the server resolves
+it with the first active **Delivery** workflow whose Input step matches it, so each site the results come from needs one; a
+result without one can't be played. Set `type` to `iframe` when that workflow returns a page rather than a stream. Don't
+connect this workflow to `reel-facedigger`: this search is public.
+
 ## Terabox
 
-The videos site's Terabox page plays a pasted Terabox share link through one locked Pipeline workflow,
+The blogsite's Terabox tab plays a pasted Terabox share link through one locked Pipeline workflow,
 created by `npm run workflows:setup` and copied by `workflows:copy` along with the Reel ones. The videos API
 server reads it from the shared database by its id and runs it itself (it can't use Variables, and its runs
 don't show in History):
@@ -331,18 +393,16 @@ ones reach the site.
 
 **Terabox videos** lists every row of the `terabox_videos` table (`video_key`, `title`, `terabox_url`,
 `thumbnail`, `duration` as text like `04:23`, `views`), unfinished ones included. Views count each time a
-saved video opens in the player on the videos site. A video is public on the Terabox
+saved video opens in the player on the blogsite. A video is public on the Terabox
 Videos page only once it has a `terabox_url`. Open a row to edit its title, Terabox URL, thumbnail, length or key, or delete it; clearing the URL takes the video off the site. Links are saved as `https://www.terabox.com/s/1<share>` and must be unique. The Terabox worker saves each link a member plays; to add many at once, use **Import CSV** and paste or
 choose a file with `id, file_name, thumbnail, duration, views, created_at, url` (header row optional, any column order with one;
 tab-separated text pasted from a spreadsheet works too). `id` becomes the key, `file_name` the title without its video
 extension, `duration` may be seconds, `m:ss` or `h:mm:ss`, `views` (optional, `0` when blank) is the video's starting view count; it counts toward Popular but not Trending, which only sums views from the last 7 days. `created_at` (optional, the time of the import when blank) is `YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]` in UTC unless it ends in an offset like `+05:45`, or a Unix timestamp in seconds or milliseconds; it sets the Recent order. Each row keeps the thumbnail URL from the file as is; it isn't re-uploaded to our image host. Rows whose id or url is already saved, or that don't
 validate, are skipped and listed by row number.
 
-Both tables are created on first use by whichever app (this one or the videos API server) starts first.
-
 ## Endpoints
 
-Only **active** workflows answer. If `API_TOKEN` is set, send `Authorization: Bearer <token>`.
+On `/hook` and `/resolve`, only **active** workflows answer. If `API_TOKEN` is set, send `Authorization: Bearer <token>`.
 
 - `GET|POST /hook/<slug>?field=…`: runs that workflow. The query string and JSON body become the input.
   A `multipart/form-data` body works too: each uploaded file becomes `{ data, mimeType, fileName, size }`
@@ -352,6 +412,27 @@ Only **active** workflows answer. If `API_TOKEN` is set, send `Authorization: Be
 - `GET|POST /resolve` with `{"url": "…"}`: picks the first active workflow whose Input node
   matches the URL (host, prefix or regex) and returns
   `{ matched, url, data, workflow, executionId, cached }`. Unmatched URLs come back as `{ matched: false, url }`.
+
+### Workflows as an API
+
+**API** in the editor's header exposes one workflow to your other projects. Turning on **Expose as API** makes its key,
+shown once; only a SHA-256 of it is stored (`workflow_api_keys`, or `data/workflow-api-keys.json` without a database).
+A lost key can't be recovered: **Replace key** makes a new one and the old one stops working at once.
+
+```bash
+curl -X POST https://studio.example.com/run/<workflow id> \
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"url":"…"}'
+```
+
+- `x-api-key: <key>` works too. The key opens only its own workflow, and `API_TOKEN` isn't accepted here.
+- Input and response are the same as `/hook`, files included. The path uses the workflow's id, so renaming it or changing
+  its webhook path doesn't break callers.
+- It answers whether or not the workflow is Active, in any **Use for**. Active still controls `/hook`, `/resolve` and the schedule.
+- Errors are `{ error, node, executionId }`: 400 when the Input step refuses the input (a missing required field), 401
+  for a wrong key or unknown workflow, 500 when a later step fails.
+- Runs show in History as **API**. In another workspace the path is `/ws/<id>/run/<workflow id>`.
+- Duplicating or copying a workflow doesn't copy its key, and deleting it deletes the key.
+- Call it from a server. There are no CORS headers, as a key used in a web page can be read by its visitors.
 
 ## Wiring into link-gate
 
@@ -382,4 +463,4 @@ the server's privileges. Only people you trust should have editor access.
 The editor and `/api` sit behind a login page that checks `ADMIN_PASSWORD`; the server won't start
 without it. Signing in sets an HttpOnly session cookie for 7 days, and changing the password signs
 everyone out. After 10 wrong passwords from one IP, login is blocked for 15 minutes. `/hook` and
-`/resolve` are unaffected and still use `API_TOKEN`.
+`/resolve` are unaffected and still use `API_TOKEN`; `/run` uses each workflow's own key.

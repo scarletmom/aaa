@@ -161,11 +161,11 @@ export default function CategoryEditor() {
             label="Who can watch"
             hint={
               form.isPro
-                ? "Its videos show to everyone, but only Member Pro can play them. Set a single post to Free on the post itself."
-                : "Free. A single post can still be made Member Pro on the post itself."
+                ? "Its videos show to everyone, but only Pro can play them. Set a single post to Free on the post itself."
+                : "Free. A single post can still be made Pro on the post itself."
             }
           >
-            <Switch checked={form.isPro} onChange={(isPro) => set({ isPro })} label="Member Pro only" />
+            <Switch checked={form.isPro} onChange={(isPro) => set({ isPro })} label="Pro only" />
           </Field>
 
           <section className="post-picker">

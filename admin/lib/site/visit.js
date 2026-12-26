@@ -21,7 +21,7 @@ function isEmbedLink(target) {
   }
 }
 
-// Mirrors the videos server: /embed/ links open as they are, an Iframe post's page is resolved only
+// Mirrors the server: /embed/ links open as they are, an Iframe post's page is resolved only
 // when the post has Run workflow on, a player link has the stream inside it resolved and re-wrapped,
 // and anything else is resolved whole.
 async function resolveVisit({ realUrl, realUrlType = "player", runWorkflow = false }) {

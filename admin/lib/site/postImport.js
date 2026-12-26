@@ -8,7 +8,7 @@ const { createThumbnailUploads } = require("./thumbnailUploads");
 
 const thumbnailUploads = createThumbnailUploads({ name: "content", replaceThumbnail: posts.replaceThumbnail });
 
-const FIELDS = ["title", "description", "realUrl", "thumbnail", "category", "duration", "views", "createdAt", "postTag", "realUrlType", "runWorkflow", "enabled"];
+const FIELDS = ["title", "description", "realUrl", "thumbnail", "category", "duration", "views", "createdAt", "postTag", "realUrlType", "runWorkflow", "enabled", "accessLevel"];
 const HEADER_NAMES = {
   title: ["title", "name"],
   description: ["description", "desc", "summary", "caption"],
@@ -22,6 +22,7 @@ const HEADER_NAMES = {
   realUrlType: ["real_url_type", "url_type", "type"],
   runWorkflow: ["run_workflow", "workflow"],
   enabled: ["enabled", "is_enabled", "live", "visible"],
+  accessLevel: ["access_level"],
 };
 // Same limits as the Content form and the resources columns.
 const MAX = { title: 200, description: 2000, thumbnail: 1000, realUrl: 2000 };
@@ -61,6 +62,7 @@ function postOf(cells, cell, categoryIdsOf) {
   const typeText = cell(cells, "realUrlType", 16).toLowerCase();
   const workflowText = cell(cells, "runWorkflow", 16);
   const enabledText = cell(cells, "enabled", 16);
+  const accessText = cell(cells, "accessLevel", 16).toLowerCase();
 
   const { ids: categoryIds, unknown: unknownCategory } = categoryIdsOf(categoryText);
   const durationSeconds = parseDuration(durationText);
@@ -84,9 +86,10 @@ function postOf(cells, cell, categoryIdsOf) {
   if (typeText && !posts.REAL_URL_TYPES.includes(typeText)) return { error: `real_url_type “${typeText}” must be player or iframe` };
   if (runWorkflow === null) return { error: `run_workflow “${workflowText}” isn't yes or no` };
   if (enabled === null) return { error: `enabled “${enabledText}” isn't yes or no` };
+  if (accessText && !posts.ACCESS_LEVELS.includes(accessText)) return { error: `access_level “${accessText}” must be default, free or pro` };
 
   return {
-    post: { postTag, title, description, realUrl, thumbnail, categoryIds, durationSeconds, views, createdAt, realUrlType: typeText || "player", runWorkflow, enabled },
+    post: { postTag, title, description, realUrl, thumbnail, categoryIds, durationSeconds, views, createdAt, realUrlType: typeText || "player", runWorkflow, enabled, accessLevel: accessText || "default" },
   };
 }
 
@@ -151,4 +154,4 @@ async function importCsv(csv) {
   return { added: count, skipped, raced: added.length - count, thumbnails, items: added };
 }
 
-module.exports = { importCsv, thumbnailUploads, categoryLookup };
+module.exports = { importCsv, thumbnailUploads, categoryLookup, parseSwitch };

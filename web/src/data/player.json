@@ -1,0 +1,109 @@
+{
+  "title": "Player",
+  "placeholder": "https://example.com/live/stream.m3u8",
+  "samples": [
+    {
+      "label": "Open movie, with chapters",
+      "endpoint": "data/streams/big-buck-bunny.json"
+    },
+    {
+      "label": "HLS live",
+      "url": "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"
+    },
+    {
+      "label": "HLS with subtitles",
+      "url": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+    },
+    {
+      "label": "DASH",
+      "url": "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
+    },
+    {
+      "label": "MP4",
+      "url": "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4"
+    }
+  ],
+  "shortcuts": [
+    {
+      "keys": [
+        "Space",
+        "K"
+      ],
+      "action": "Play or pause"
+    },
+    {
+      "keys": [
+        "J",
+        "L"
+      ],
+      "action": "Back or forward 10 s"
+    },
+    {
+      "keys": [
+        "←",
+        "→"
+      ],
+      "action": "Back or forward 5 s"
+    },
+    {
+      "keys": [
+        "↑",
+        "↓"
+      ],
+      "action": "Volume up or down"
+    },
+    {
+      "keys": [
+        "M"
+      ],
+      "action": "Mute"
+    },
+    {
+      "keys": [
+        "F"
+      ],
+      "action": "Fullscreen"
+    },
+    {
+      "keys": [
+        "C"
+      ],
+      "action": "Subtitles on or off"
+    },
+    {
+      "keys": [
+        "I"
+      ],
+      "action": "Picture-in-picture"
+    },
+    {
+      "keys": [
+        "<",
+        ">"
+      ],
+      "action": "Slower or faster"
+    },
+    {
+      "keys": [
+        ",",
+        "."
+      ],
+      "action": "Previous or next frame"
+    },
+    {
+      "keys": [
+        "0",
+        "9"
+      ],
+      "action": "Jump to 0–90%"
+    },
+    {
+      "keys": [
+        "?"
+      ],
+      "action": "Show shortcuts"
+    }
+  ],
+  "playNote": "The video plays straight from its source to your browser; nothing passes through our servers.",
+  "allowedEndpoints": []
+}

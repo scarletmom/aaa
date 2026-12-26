@@ -1,4 +1,6 @@
+const os = require("node:os");
 const path = require("node:path");
+const { parseCaCert } = require("./pg");
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -37,26 +39,17 @@ function telegramAppUrl(raw) {
   }
 }
 
-function parseCaCert(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return "";
-  if (value.includes("BEGIN CERTIFICATE")) return value.replace(/\\n/g, "\n");
-  return Buffer.from(value, "base64").toString("utf8");
-}
-
 const database = {
   url: process.env.DATABASE_URL || "",
-  host: process.env.MYSQL_HOST || "",
-  port: Number(process.env.MYSQL_PORT) || 3306,
-  user: process.env.MYSQL_USER || "",
-  password: process.env.MYSQL_PASSWORD || "",
-  name: process.env.MYSQL_DATABASE || "",
-  caCert: parseCaCert(process.env.MYSQL_CA_CERT),
-  disableSsl: process.env.MYSQL_SSL === "false",
+  host: process.env.POSTGRES_HOST || "",
+  port: Number(process.env.POSTGRES_PORT) || 5432,
+  user: process.env.POSTGRES_USER || "",
+  password: process.env.POSTGRES_PASSWORD || "",
+  name: process.env.POSTGRES_DATABASE || "",
+  caCert: parseCaCert(process.env.POSTGRES_CA_CERT),
+  disableSsl: process.env.POSTGRES_SSL === "false",
 };
 database.configured = Boolean(database.url || (database.host && database.user && database.name));
-
-const minWait = Number(process.env.GATE_MIN_WAIT_SECONDS);
 
 const config = {
   isProduction,
@@ -68,14 +61,9 @@ const config = {
   turnstileSitekey: process.env.TURNSTILE_SITEKEY || "",
   captchaDevBypass: !isProduction && process.env.CAPTCHA_DEV_BYPASS === "true",
   publicUrl: baseUrl(process.env.PUBLIC_URL) || `http://localhost:${Number(process.env.PORT) || 3000}/`,
-  videosSite: baseUrl(process.env.VIDEOS_SITE_URL),
   newsSite: baseUrl(process.env.NEWS_SITE_URL),
-  gateMinWaitSeconds: Number.isFinite(minWait) && minWait >= 0 ? minWait : 10,
-  passTtlSeconds: 12 * 60 * 60,
-  gateTtlSeconds: 15 * 60,
   playTtlSeconds: 3 * 60 * 60,
   appTtlSeconds: 60 * 60,
-  upgradeTtlSeconds: 30 * 60,
   accountTtlSeconds: 30 * 24 * 60 * 60,
   // Devices one account can be signed in on at once; signing in on another signs out the one used least recently.
   maxDevices: Number.isInteger(Number(process.env.MAX_DEVICES)) && Number(process.env.MAX_DEVICES) >= 1 ? Number(process.env.MAX_DEVICES) : 2,
@@ -86,17 +74,34 @@ const config = {
     licenseKey: (process.env.MAXMIND_LICENSE_KEY || "").trim(),
     dir: process.env.GEOIP_DIR || path.join(__dirname, "..", "data", "geoip"),
   },
-  // Dodo Payments for Member Pro. The key's prefix picks the API host: dodo_live_ is live, anything else test.
+  // Dodo Payments for Pro. The key's prefix picks the API host: dodo_live_ is live, anything else test.
   dodo: {
     apiKey: (process.env.DODO_API_KEY || "").trim(),
     webhookSecret: (process.env.DODO_WEBHOOK_SECRET || "").trim(),
     productId: (process.env.DODO_PRODUCT_ID || "pdt_0NsZCAbvgSv1RYt8nSDvk").trim(),
   },
+  // The admin's address, and the keys of its "Reel · Download video" and "Photo Search · Find videos" workflows (Expose as API).
+  studio: {
+    url: baseUrl(process.env.STUDIO_URL),
+    reelDownloadKey: (process.env.REEL_DOWNLOAD_API_KEY || "").trim(),
+    photoSearchKey: (process.env.PHOTO_SEARCH_API_KEY || "").trim(),
+  },
+  // Video and photo searches a day for a guest or a Free account. Pro has no limit.
+  dailySearches: 5,
+  searchPassTtlSeconds: 2 * 60 * 60,
+  // How often someone watching has to pass the captcha again.
+  watchPassTtlSeconds: 15 * 60,
   visitRetentionDays: Number(process.env.VISIT_RETENTION_DAYS) > 0 ? Number(process.env.VISIT_RETENTION_DAYS) : 90,
   database,
 };
 
-config.allowedOrigins = [origin(config.videosSite), origin(config.newsSite)].filter(Boolean);
+config.allowedOrigins = [origin(config.newsSite)].filter(Boolean);
+// In development a phone opens the site at this computer's address on the network instead of localhost.
+if (!isProduction && config.newsSite && new URL(config.newsSite).hostname === "localhost") {
+  for (const { address, family, internal } of Object.values(os.networkInterfaces()).flat()) {
+    if (family === "IPv4" && !internal) config.allowedOrigins.push(origin(config.newsSite).replace("localhost", address));
+  }
+}
 
 function assertReady() {
   const missing = [];
@@ -104,8 +109,7 @@ function assertReady() {
   if (!config.accountPepper) missing.push("ACCOUNT_PEPPER");
   if (!config.captchaDevBypass && !config.turnstileSecret) missing.push("TURNSTILE_SECRET");
   if (!config.turnstileSitekey) missing.push("TURNSTILE_SITEKEY");
-  if (!database.configured) missing.push("DATABASE_URL (or MYSQL_HOST + MYSQL_USER + MYSQL_DATABASE)");
-  if (!config.videosSite) missing.push("VIDEOS_SITE_URL");
+  if (!database.configured) missing.push("DATABASE_URL (or POSTGRES_HOST + POSTGRES_USER + POSTGRES_DATABASE)");
   if (!config.newsSite) missing.push("NEWS_SITE_URL");
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
   if (isProduction && config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters in production");

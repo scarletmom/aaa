@@ -22,15 +22,19 @@ const { usedFor, usageOf, isTool, deliveryProblems } = require("./lib/usage");
 const { MAX_FILE_BYTES, mimeFromName } = require("./lib/files");
 const reels = require("./lib/reels");
 const terabox = require("./lib/terabox");
+const photoSearch = require("./lib/photoSearch");
 const reelDrafts = require("./lib/reelDrafts");
 const siteDb = require("./lib/site/db");
 const thumbnailSizes = require("./lib/site/thumbnailSizes");
 const variables = require("./lib/variables");
 const context = require("./lib/context");
+const apps = require("./lib/apps");
 const workspaces = require("./lib/workspaces");
 const scheduler = require("./lib/scheduler");
+const apiKeys = require("./lib/apiKeys");
+const workflowTransfer = require("./lib/workflowTransfer");
 
-const lockReason = (id) => reels.lockReason(id) || terabox.lockReason(id);
+const lockReason = (id) => reels.lockReason(id) || terabox.lockReason(id) || photoSearch.lockReason(id);
 
 const PORT = Number(process.env.PORT) || 5678;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
@@ -124,13 +128,17 @@ function requireAdmin(req, res, next) {
   res.status(401).json({ error: "Sign in required" });
 }
 
-function requireToken(req, res, next) {
-  if (!API_TOKEN) return next();
+function requestToken(req) {
   const bearer = String(req.headers.authorization || "").replace(
     /^Bearer\s+/i,
     "",
   );
-  const token = req.headers["x-api-key"] || bearer;
+  return req.headers["x-api-key"] || bearer;
+}
+
+function requireToken(req, res, next) {
+  if (!API_TOKEN) return next();
+  const token = requestToken(req);
   if (token && safeEqual(token, API_TOKEN)) return next();
   res.status(401).json({ error: "Invalid or missing API token" });
 }
@@ -151,9 +159,9 @@ function chain(workflow) {
   return ordered;
 }
 
-function sendResponse(res, execution) {
+function sendResponse(res, execution, errorStatus = 500) {
   if (execution.status !== "success") {
-    return res.status(500).json({
+    return res.status(errorStatus).json({
       error: execution.error?.message,
       node: execution.error?.nodeName,
       executionId: execution.id,
@@ -229,13 +237,42 @@ app.put("/api/workspaces/:id", workspaceRoute(async (req, res) => {
 }));
 
 app.delete("/api/workspaces/:id", workspaceRoute(async (req, res) => {
+  await apps.requireUnused(req.params.id);
   res.json({ removed: await workspaces.remove(req.params.id) });
+}));
+
+// ---- Apps: which workspace each site's server uses ----
+
+app.get("/api/apps", workspaceRoute(async (req, res) => {
+  res.json({ apps: await apps.list(), workspaces: workspaces.list(), setupProblem: apps.setupProblem() });
+}));
+
+app.post("/api/apps", workspaceRoute(async (req, res) => {
+  res.status(201).json(await apps.create(req.body || {}));
+}));
+
+app.put("/api/apps/:id", workspaceRoute(async (req, res) => {
+  res.json(await apps.update(req.params.id, req.body || {}));
+}));
+
+app.post("/api/apps/:id/key", workspaceRoute(async (req, res) => {
+  res.set("Cache-Control", "no-store").json(await apps.replaceKey(req.params.id));
+}));
+
+app.delete("/api/apps/:id", workspaceRoute(async (req, res) => {
+  res.json({ removed: await apps.remove(req.params.id) });
 }));
 
 app.use("/api", workspaces.scope((req) => req.get(WORKSPACE_HEADER)));
 app.use("/api", siteRoutes);
 app.get("/api/node-types", (req, res) => res.json(publicTypes()));
-app.get("/api/workflows", (req, res) => {
+app.get("/api/workflows", async (req, res, next) => {
+  let exposed;
+  try {
+    exposed = await apiKeys.exposedIds();
+  } catch (err) {
+    return next(err);
+  }
   const lastRuns = new Map();
   for (const execution of store.listExecutions())
     if (!lastRuns.has(execution.workflowId))
@@ -254,6 +291,7 @@ app.get("/api/workflows", (req, res) => {
         active,
         usage,
         tool: isTool(workflow),
+        api: exposed.has(id),
         createdAt,
         updatedAt,
         lockedBy,
@@ -274,7 +312,7 @@ app.get("/api/workflows", (req, res) => {
     }),
   );
 });
-// A delivery workflow also runs on the videos server, whose engine can't run pipeline-only steps.
+// A delivery workflow also runs on the server, whose engine can't run pipeline-only steps.
 function deliveryError(workflow) {
   if (!usedFor(workflow, "delivery")) return null;
   const problems = deliveryProblems(workflow);
@@ -283,8 +321,31 @@ function deliveryError(workflow) {
     : null;
 }
 
+// `id` is null for a workflow that isn't saved yet.
+const saveProblem = (id, workflow) =>
+  deliveryError(workflow) ||
+  scheduler.scheduleProblem(workflow) ||
+  reels.saveProblem(id, workflow) ||
+  terabox.saveProblem(id, workflow) ||
+  photoSearch.saveProblem(id, workflow);
+
+const transferRoute = (fn) => async (req, res, next) => {
+  try {
+    res.json(await fn(req.body || {}));
+  } catch (err) {
+    if (err instanceof workflowTransfer.TransferError) return res.status(400).json({ error: err.message });
+    next(err);
+  }
+};
+
+app.post("/api/workflows/export", transferRoute(({ ids }) => workflowTransfer.exportFile(Array.isArray(ids) ? ids : [])));
+app.post("/api/workflows/import/preview", transferRoute(({ data }) => workflowTransfer.preview(data, { problemOf: saveProblem })));
+app.post("/api/workflows/import", transferRoute(({ data, picked, replace }) =>
+  workflowTransfer.importFile(data, { picked, replace: replace === true, problemOf: saveProblem, onReplaced: forgetCache }),
+));
+
 app.post("/api/workflows", async (req, res, next) => {
-  const invalid = deliveryError(req.body || {}) || scheduler.scheduleProblem(req.body || {});
+  const invalid = saveProblem(null, req.body || {});
   if (invalid) return res.status(400).json({ error: invalid });
   try {
     res.status(201).json(await store.save(req.body || {}));
@@ -303,11 +364,7 @@ app.get("/api/workflows/:id", (req, res) => {
 app.put("/api/workflows/:id", async (req, res, next) => {
   if (!store.get(req.params.id))
     return res.status(404).json({ error: "Not found" });
-  const invalid =
-    deliveryError(req.body || {}) ||
-    scheduler.scheduleProblem(req.body || {}) ||
-    reels.saveProblem(req.params.id, req.body || {}) ||
-    terabox.saveProblem(req.params.id, req.body || {});
+  const invalid = saveProblem(req.params.id, req.body || {});
   if (invalid) return res.status(400).json({ error: invalid });
   forgetCache(req.params.id);
   try {
@@ -327,11 +384,33 @@ app.delete("/api/workflows/:id", async (req, res, next) => {
       });
   forgetCache(req.params.id);
   try {
-    res.json({ deleted: await store.remove(req.params.id) });
+    const deleted = await store.remove(req.params.id);
+    await apiKeys.revoke(req.params.id);
+    res.json({ deleted });
   } catch (err) {
     next(err);
   }
 });
+
+// ---- A workflow's API key (the workflow answers on /run/<id> while it has one) ----
+
+const apiKeyRoute = (fn) => async (req, res, next) => {
+  if (!store.get(req.params.id))
+    return res.status(404).json({ error: "Not found" });
+  try {
+    const path = `${context.current().pathPrefix}/run/${req.params.id}`;
+    res.set("Cache-Control", "no-store").json({ path, apiKey: await fn(req.params.id) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+app.get("/api/workflows/:id/api-key", apiKeyRoute(apiKeys.describe));
+app.post("/api/workflows/:id/api-key", apiKeyRoute(apiKeys.issue));
+app.delete("/api/workflows/:id/api-key", apiKeyRoute(async (id) => {
+  await apiKeys.revoke(id);
+  return null;
+}));
 
 // Shows whether ffmpeg and sharp actually run on this server, for debugging a host like Render.
 app.get("/api/system/media-tools", async (req, res, next) => {
@@ -702,26 +781,54 @@ async function multipartInput(req) {
   return input;
 }
 
-// /hook, /resolve and /media answer for the default workspace at the root and for another at /ws/<id>/….
+async function requestInput(req) {
+  const body = req.is("multipart/form-data") ? await multipartInput(req) : req.body;
+  return {
+    ...req.query,
+    ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
+  };
+}
+
+// /hook, /run, /resolve and /media answer for the default workspace at the root and for another at /ws/<id>/….
 const publicRoutes = express.Router();
 
 publicRoutes.all("/hook/:slug", requireToken, async (req, res) => {
   const workflow = store.bySlug(req.params.slug);
   if (!workflow || !workflow.active)
     return res.status(404).json({ error: "No active workflow at this path" });
-  let body;
+  let input;
   try {
-    body = req.is("multipart/form-data")
-      ? await multipartInput(req)
-      : req.body && typeof req.body === "object" && !Array.isArray(req.body)
-        ? req.body
-        : {};
+    input = await requestInput(req);
   } catch (err) {
     return res
       .status(err.status || 400)
       .json({ error: `Couldn't read the upload: ${err.message}` });
   }
-  sendResponse(res, await run(workflow, { ...req.query, ...body }, "webhook"));
+  sendResponse(res, await run(workflow, input, "webhook"));
+});
+
+// A workflow exposed as an API, called with its own key. Answers whether or not the workflow is Active.
+publicRoutes.all("/run/:id", async (req, res, next) => {
+  try {
+    const workflow = store.get(req.params.id);
+    // The same answer for an unknown workflow, so ids can't be probed.
+    const key = requestToken(req);
+    if (!workflow || !((await apiKeys.verify(workflow.id, key)) || (await apps.mayRun(workflow.id, key))))
+      return res.status(401).json({ error: "Invalid or missing API key" });
+    let input;
+    try {
+      input = await requestInput(req);
+    } catch (err) {
+      return res
+        .status(err.status || 400)
+        .json({ error: `Couldn't read the upload: ${err.message}` });
+    }
+    const execution = await run(workflow, input, "api");
+    const badInput = execution.error?.nodeId === inputNode(workflow)?.id;
+    sendResponse(res, execution, badInput ? 400 : 500);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Signer replacement: picks the first active workflow whose Input node matches the URL.
@@ -755,12 +862,20 @@ publicRoutes.use("/media", requireAdmin, (req, res, next) =>
   context.current().local("mediaStatic", () => express.static(storage.mediaDir(), { index: false }))(req, res, next),
 );
 
+// A site's server asks which workspace it uses. The answer holds that database's address, so only the app's key gets it.
+app.post("/app-config", workspaceRoute(async (req, res) => {
+  const assignment = await apps.assignmentFor(requestToken(req), req.body || {});
+  res.set("Cache-Control", "no-store");
+  if (!assignment) return res.status(401).json({ error: "Unknown app key" });
+  res.json(assignment);
+}));
+
 app.use("/ws/:workspace", workspaces.scope((req) => req.params.workspace), publicRoutes);
 app.use("/", publicRoutes);
 
 const WEB_DIR = path.join(__dirname, "web", "dist");
 app.use("/", express.static(WEB_DIR, { index: false }));
-app.get(/^\/(?!api\/|hook\/|resolve|media\/|ws\/)/, (req, res) =>
+app.get(/^\/(?!api\/|hook\/|run\/|resolve|media\/|ws\/|app-config$)/, (req, res) =>
   res.sendFile(
     path.join(WEB_DIR, "index.html"),
     (err) =>
@@ -790,7 +905,7 @@ async function start() {
   scheduler.start();
   app.listen(PORT, () => {
     console.log(
-      `linkproxy on http://localhost:${PORT} (workflows stored in ${context.defaultWorkspace.connection ? "mysql" : "files"})`,
+      `linkproxy on http://localhost:${PORT} (workflows stored in ${context.defaultWorkspace.connection ? "postgres" : "files"})`,
     );
   });
 }

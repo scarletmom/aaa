@@ -64,7 +64,7 @@ const STEPS = {
       { key: "linkUrl", value: "", required: true },
       { key: "video", value: "" },
     ],
-    testInput: { mediaUrl: "https://example.com/reel.mp4", mediaType: "video", message: "New video", linkName: "Watch now", linkUrl: "https://example.com/r/test" },
+    testInput: { mediaUrl: "https://example.com/reel.mp4", mediaType: "video", message: "New video", linkName: "Watch now", linkUrl: "https://example.com/videos/?v=test" },
     returns: "anything; a successful run counts as sent",
     output: [],
   },

@@ -2,7 +2,7 @@ const { InputError, trim } = require("./inputs");
 
 const MAX_ROWS = 10000;
 const MAX_VIEWS = 4294967295;
-// The range a MySQL TIMESTAMP column can hold.
+// Dates outside this range are taken as typing mistakes.
 const MIN_CREATED = Date.UTC(1970, 0, 2);
 const MAX_CREATED = Date.UTC(2038, 0, 19);
 

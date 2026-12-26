@@ -1,0 +1,19 @@
+name = "cf-worker"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# pg needs Node's net, tls and crypto modules.
+compatibility_flags = ["nodejs_compat"]
+
+# ALLOWED_ORIGINS and JWT_SECRET come from .env locally. In production set ALLOWED_ORIGINS in the dashboard
+# and JWT_SECRET with `wrangler secret put JWT_SECRET`; keep_vars stops deploys from wiping dashboard values.
+keep_vars = true
+
+# Saves resolved Terabox links to the terabox_videos table (src/lib/teraboxVideos.js). Create the config once with
+#   npx wrangler hyperdrive create terabox-db --connection-string="postgresql://USER:PASSWORD@HOST:PORT/DATABASE"
+# and paste its id below. Without this binding the worker still answers; it just doesn't save.
+# For `wrangler dev`, set CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE to the same postgresql:// URL.
+# The PostgreSQL database the videos API server and the admin use. The id below is still the old MySQL config's: replace it
+# with the one `hyperdrive create` prints before deploying.
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "0a415c55ab854bd19619210f858c6b70"

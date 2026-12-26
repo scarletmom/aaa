@@ -1,5 +1,5 @@
 const { getPool, transaction } = require("./db");
-const { isValidTag, ensureSchema, promoteNextCategory } = require("./posts");
+const { isValidTag, promoteNextCategory } = require("./posts");
 const thumbnailSizes = require("./thumbnailSizes");
 
 const SELECT = `SELECT c.id, c.name, c.avatar, c.is_pro, ${thumbnailSizes.smallOf("c.avatar")} AS avatar_small, COUNT(r.post_tag) AS post_count
@@ -15,22 +15,19 @@ function parseId(value) {
 }
 
 async function list() {
-  await Promise.all([thumbnailSizes.ensureTable(), ensureSchema()]);
-  const [rows] = await getPool().query(`${SELECT} GROUP BY c.id ORDER BY c.name ASC`);
+  const { rows } = await getPool().query(`${SELECT} GROUP BY c.id ORDER BY LOWER(c.name) ASC`);
   return rows.map(toCategory);
 }
 
 async function get(id) {
   const parsed = parseId(id);
   if (!parsed) return null;
-  await Promise.all([thumbnailSizes.ensureTable(), ensureSchema()]);
-  const [rows] = await getPool().query(`${SELECT} WHERE c.id = ? GROUP BY c.id`, [parsed]);
+  const { rows } = await getPool().query(`${SELECT} WHERE c.id = ? GROUP BY c.id`, [parsed]);
   return rows.length ? toCategory(rows[0]) : null;
 }
 
 async function memberTags(id) {
-  await ensureSchema();
-  const [rows] = await getPool().query(
+  const { rows } = await getPool().query(
     "SELECT r.post_tag FROM resource_categories rc JOIN resources r ON r.post_tag = rc.post_tag WHERE rc.category_id = ?",
     [id]
   );
@@ -38,53 +35,50 @@ async function memberTags(id) {
 }
 
 async function nameTaken(name, exceptId = null) {
-  const [rows] = await getPool().query("SELECT 1 FROM categories WHERE name = ? AND id <> ? LIMIT 1", [name, exceptId || 0]);
+  const { rows } = await getPool().query("SELECT 1 FROM categories WHERE LOWER(name) = LOWER(?) AND id <> ? LIMIT 1", [name, exceptId || 0]);
   return rows.length > 0;
 }
 
 async function create({ name, avatar, isPro = false }) {
-  await ensureSchema();
-  const [result] = await getPool().query("INSERT INTO categories (name, avatar, is_pro) VALUES (?, ?, ?)", [name, avatar, isPro ? 1 : 0]);
-  return result.insertId;
+  const result = await getPool().query("INSERT INTO categories (name, avatar, is_pro) VALUES (?, ?, ?) RETURNING id", [name, avatar, isPro]);
+  return result.rows[0].id;
 }
 
 async function update(id, { name, avatar, isPro = false }) {
-  await ensureSchema();
-  const [result] = await getPool().query("UPDATE categories SET name = ?, avatar = ?, is_pro = ? WHERE id = ?", [name, avatar, isPro ? 1 : 0, id]);
-  return result.affectedRows > 0;
+  const result = await getPool().query("UPDATE categories SET name = ?, avatar = ?, is_pro = ?, updated_at = NOW() WHERE id = ?", [name, avatar, isPro, id]);
+  return result.rowCount > 0;
 }
 
 // Makes postTags exactly the category's members. Listed posts join it and keep their other categories (it becomes the
 // main one of a post that had none); members not listed leave it, and if it was their main one, their next one takes over.
 async function setPosts(id, postTags) {
   const tags = postTags.filter(isValidTag);
-  await ensureSchema();
-  await transaction(async (connection) => {
+  await transaction(async (tx) => {
     if (!tags.length) {
-      await connection.query("DELETE FROM resource_categories WHERE category_id = ?", [id]);
-      await promoteNextCategory(connection, id);
+      await tx.query("DELETE FROM resource_categories WHERE category_id = ?", [id]);
+      await promoteNextCategory(tx, id);
       return;
     }
-    await connection.query("DELETE FROM resource_categories WHERE category_id = ? AND post_tag NOT IN (?)", [id, tags]);
-    await promoteNextCategory(connection, id, tags);
-    await connection.query(
-      `INSERT IGNORE INTO resource_categories (post_tag, category_id, position)
-       SELECT r.post_tag, ?, (SELECT COALESCE(MAX(x.position) + 1, 0) FROM resource_categories x WHERE x.post_tag = r.post_tag)
-       FROM resources r WHERE r.post_tag IN (?)`,
+    await tx.query("DELETE FROM resource_categories WHERE category_id = ? AND post_tag <> ALL(?)", [id, tags]);
+    await promoteNextCategory(tx, id, tags);
+    await tx.query(
+      `INSERT INTO resource_categories (post_tag, category_id, position)
+       SELECT r.post_tag, ?::integer, (SELECT COALESCE(MAX(x.position) + 1, 0) FROM resource_categories x WHERE x.post_tag = r.post_tag)
+       FROM resources r WHERE r.post_tag = ANY(?)
+       ON CONFLICT DO NOTHING`,
       [id, tags]
     );
-    await connection.query("UPDATE resources SET category_id = ? WHERE category_id IS NULL AND post_tag IN (?)", [id, tags]);
+    await tx.query("UPDATE resources SET category_id = ?, updated_at = NOW() WHERE category_id IS NULL AND post_tag = ANY(?)", [id, tags]);
   });
 }
 
 // Posts in a deleted category stay live; those it was the main category of move to their next one, or none.
 async function remove(id) {
-  await ensureSchema();
-  return transaction(async (connection) => {
-    await connection.query("DELETE FROM resource_categories WHERE category_id = ?", [id]);
-    await promoteNextCategory(connection, id);
-    const [result] = await connection.query("DELETE FROM categories WHERE id = ?", [id]);
-    return result.affectedRows > 0;
+  return transaction(async (tx) => {
+    await tx.query("DELETE FROM resource_categories WHERE category_id = ?", [id]);
+    await promoteNextCategory(tx, id);
+    const result = await tx.query("DELETE FROM categories WHERE id = ?", [id]);
+    return result.rowCount > 0;
   });
 }
 

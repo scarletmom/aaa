@@ -32,59 +32,35 @@ const STOP_WORDS = new Set([
   "video", "videos", "full", "new", "part", "episode", "official", "latest",
 ]);
 
-const VISITOR_PATTERN = /^[a-z0-9]{8,32}$/i;
-
-// Watch pages: /r/<tag> on the videos site, /videos/?v=<tag> on the blogsite.
+// Watch pages: /videos/?v=<tag>.
 function tagFromPath(path) {
   const [pathname, search = ""] = String(path || "").split("?");
-  const short = /^\/r\/([^/]+)\/?$/.exec(pathname);
-  try {
-    if (short) return decodeURIComponent(short[1]);
-    if (/^\/videos\/?$/.test(pathname)) return new URLSearchParams(search).get("v");
-  } catch {
-    return null;
-  }
-  return null;
+  return /^\/videos\/?$/.test(pathname) ? new URLSearchParams(search).get("v") : null;
 }
 
-/** Watch pages in `visits`: the only history a videos-site visitor has, and a member's from before watch_history. */
-async function visitedTags({ visitorId, accountId }) {
-  const who = [];
-  const args = [];
-  if (visitorId) {
-    who.push("visitor_id = ?");
-    args.push(visitorId);
-  }
-  if (accountId) {
-    who.push("account_id = ?");
-    args.push(accountId);
-  }
-  if (!who.length) return [];
-  const [rows] = await getPool().query(
+/** Watch pages in `visits`: a member's history from before watch_history. */
+async function visitedTags(accountId) {
+  if (!accountId) return [];
+  const { rows } = await getPool().query(
     `SELECT path FROM visits
-     WHERE (${who.join(" OR ")}) AND created_at > NOW() - INTERVAL ? DAY AND (path LIKE '/r/%' OR path LIKE '/videos/%v=%')
+     WHERE account_id = ? AND created_at > NOW() - make_interval(days => ?) AND path LIKE '/videos/%v=%'
      ORDER BY created_at DESC LIMIT ?`,
-    [...args, VISIT_DAYS, VISIT_LIMIT]
+    [accountId, VISIT_DAYS, VISIT_LIMIT]
   );
   return rows.map((row) => tagFromPath(row.path)).filter(Boolean);
 }
 
-const normalizeViewer = ({ visitorId, accountId } = {}) => ({
-  visitorId: VISITOR_PATTERN.test(visitorId || "") ? visitorId : null,
-  accountId: accountId || null,
-});
-
 const categoryKey = (video) => video.category?.slug || "";
 
 /** What the viewer has watched (newest first) and how much each category leans their way, summing to 1. */
-async function profileOf(viewer, all) {
+async function profileOf(accountId, all) {
   const failed = (what) => (err) => {
     console.error(`${what} failed: ${err.message}`);
     return [];
   };
   const [watches, visited] = await Promise.all([
-    history.recent(viewer.accountId).catch(failed("watch history")),
-    visitedTags(viewer).catch(failed("visit history")),
+    history.recent(accountId).catch(failed("watch history")),
+    visitedTags(accountId).catch(failed("visit history")),
   ]);
   const tags = [...new Set([...watches.filter((w) => w.kind === "video").map((w) => w.key), ...visited])];
 
@@ -209,14 +185,13 @@ function forget(accountId) {
  * The home feed for one viewer: popular, trending and new videos, nudged toward the categories they watch, without
  * what they've already watched, and no category allowed to crowd the rest out. Kept for FEED_TTL_MS so paging is stable.
  */
-async function rankFor(all, viewerInput) {
-  const viewer = normalizeViewer(viewerInput);
+async function rankFor(all, accountId) {
   const day = new Date().toISOString().slice(0, 10);
-  const key = `${viewer.accountId || ""}|${viewer.visitorId || ""}|${day}`;
+  const key = `${accountId}|${day}`;
 
   const entry = feeds.get(key);
   if (!entry || Date.now() - entry.at > FEED_TTL_MS) {
-    const { watched, affinity } = await profileOf(viewer, all);
+    const { watched, affinity } = await profileOf(accountId, all);
     const quality = qualityOf(all);
     const rank = (videos) => diversify(scoreForFeed(videos, quality, affinity, key));
     const ranked = rank(all.filter((video) => !watched.has(video.tag)));
@@ -266,8 +241,8 @@ function interleave(items) {
  * What to watch after `video`: mostly close matches (same category, similar title), mixed with good videos from the
  * viewer's favourite categories and some from elsewhere. It shifts a little on every open, so it never feels fixed.
  */
-async function upNextFor(video, all, viewerInput, limit = UP_NEXT_LIMIT) {
-  const { watched, affinity } = await profileOf(normalizeViewer(viewerInput), all);
+async function upNextFor(video, all, accountId = null, limit = UP_NEXT_LIMIT) {
+  const { watched, affinity } = await profileOf(accountId, all);
   const quality = qualityOf(all);
   const words = titleWords(video);
   const sameKey = categoryKey(video);

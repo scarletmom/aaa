@@ -55,23 +55,6 @@ async function listPlans() {
 const REQUEST_TIMEOUT_MS = 15000;
 const WEBHOOK_TOLERANCE_SECONDS = 5 * 60;
 
-// Our record of each checkout. Dodo only ever sees `ref`, never the account number (the login secret).
-const CREATE_CHECKOUTS = `
-CREATE TABLE IF NOT EXISTS pro_checkouts (
-  ref             CHAR(16)     NOT NULL,
-  account_key     CHAR(64)     NOT NULL,
-  plan            VARCHAR(16)  NOT NULL,
-  amount          INT          NOT NULL,
-  session_id      VARCHAR(64)  NULL,
-  payment_id      VARCHAR(64)  NULL,
-  status          VARCHAR(16)  NOT NULL DEFAULT 'pending',
-  created_at      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  paid_at         DATETIME(3)  NULL,
-  PRIMARY KEY (ref),
-  UNIQUE KEY pro_checkouts_payment (payment_id),
-  KEY pro_checkouts_session (session_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
-
 class ProError extends Error {
   constructor(message, status, code) {
     super(message);
@@ -81,26 +64,8 @@ class ProError extends Error {
 }
 
 const enabled = () => Boolean(config.dodo.apiKey);
-const apiBase = () => (config.dodo.apiKey.startsWith("dodo_live_") ? "https://live.dodopayments.com" : "https://test.dodopayments.com");
-
-async function addDaysColumn() {
-  const [rows] = await getPool().query(
-    "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_checkouts' AND COLUMN_NAME = 'days' LIMIT 1"
-  );
-  if (rows.length) return;
-  // 0 is lifetime; NULL marks a checkout from before plans were edited in the admin.
-  await getPool()
-    .query("ALTER TABLE pro_checkouts ADD COLUMN days INT UNSIGNED NULL AFTER amount")
-    .catch((err) => {
-      if (err.code !== "ER_DUP_FIELDNAME") throw err;
-    });
-}
-
-async function start() {
-  await getPool().query(CREATE_CHECKOUTS);
-  await addDaysColumn();
-  await proPlans.ensureTable();
-}
+const mode = () => (config.dodo.apiKey.startsWith("dodo_live_") ? "live" : "test");
+const apiBase = () => `https://${mode()}.dodopayments.com`;
 
 async function dodo(path, { method = "GET", body } = {}) {
   const response = await fetch(apiBase() + path, {
@@ -118,17 +83,21 @@ async function dodo(path, { method = "GET", body } = {}) {
   return data;
 }
 
-/** Starts a Dodo checkout for `planId` and returns the page to send the buyer to. */
+/**
+ * Starts a Dodo checkout for `planId`: `{ url, ref, mode }`. The blogsite shows `url` inside its own page with Dodo's
+ * SDK (which needs `mode`), or sends the buyer there when it can't, and asks how it went with `ref`.
+ */
 async function createCheckout(account, planId) {
   if (!enabled()) throw new ProError("Payments aren't open yet. Please try again soon.", 503, "payments_off");
   const plan = (await proPlans.listEnabled()).find((p) => p.id === planId);
   if (!plan) throw new ProError("That plan isn't on sale any more. Please choose again.", 400, "bad_plan");
-  if (account.role === accounts.ROLES.memberPro && !account.proUntil) {
+  if (account.role === accounts.ROLES.pro && !account.proUntil) {
     throw new ProError("Your account already has Pro for good.", 409, "already_pro");
   }
 
+  // Dodo only ever sees `ref`, never the account number (the login secret).
   const ref = crypto.randomBytes(12).toString("base64url");
-  await getPool().execute("INSERT INTO pro_checkouts (ref, account_key, plan, amount, days) VALUES (?, ?, ?, ?, ?)", [
+  await getPool().query("INSERT INTO pro_checkouts (ref, account_key, plan, amount, days) VALUES (?, ?, ?, ?, ?)", [
     ref,
     account.key,
     planId,
@@ -144,8 +113,8 @@ async function createCheckout(account, planId) {
     },
   });
   if (!session.checkout_url) throw new Error("Dodo returned no checkout_url");
-  await getPool().execute("UPDATE pro_checkouts SET session_id = ? WHERE ref = ?", [session.session_id || null, ref]);
-  return session.checkout_url;
+  await getPool().query("UPDATE pro_checkouts SET session_id = ? WHERE ref = ?", [session.session_id || null, ref]);
+  return { url: session.checkout_url, ref, mode: mode() };
 }
 
 /** Standard Webhooks signature: HMAC-SHA256 over "id.timestamp.body" with the base64 secret after "whsec_". */
@@ -188,7 +157,7 @@ function usdCents(payment) {
  * from the buyer's return or from the webhook. Resolves to "paid", "pending", "unpaid" (no payment made) or "failed".
  */
 async function settle(ref) {
-  const [rows] = await getPool().execute("SELECT * FROM pro_checkouts WHERE ref = ?", [ref]);
+  const { rows } = await getPool().query("SELECT * FROM pro_checkouts WHERE ref = ?", [ref]);
   const checkout = rows[0];
   if (!checkout) return "failed";
   if (checkout.status !== "pending") return checkout.status;
@@ -206,38 +175,34 @@ async function settle(ref) {
     return "pending";
   }
 
-  const connection = await getPool().getConnection();
-  try {
-    await connection.beginTransaction();
-    const [locked] = await connection.execute("SELECT account_key, plan, days, status FROM pro_checkouts WHERE ref = ? FOR UPDATE", [ref]);
-    if (locked[0].status !== "pending") {
-      await connection.rollback();
-      return locked[0].status;
-    }
-    await accounts.grantPro(connection, locked[0].account_key, checkoutDays(locked[0]));
-    await connection.execute("UPDATE pro_checkouts SET status = 'paid', payment_id = ?, paid_at = NOW(3) WHERE ref = ?", [
-      payment.payment_id,
-      ref,
-    ]);
-    await connection.commit();
-    console.log(`pro: ${locked[0].plan} granted for checkout ${ref} (${paid}¢ USD)`);
+  return getPool().transaction(async (tx) => {
+    const { rows: [locked] } = await tx.query("SELECT account_key, plan, days, status FROM pro_checkouts WHERE ref = ? FOR UPDATE", [ref]);
+    if (locked.status !== "pending") return locked.status;
+    await accounts.grantPro(tx, locked.account_key, checkoutDays(locked));
+    await tx.query("UPDATE pro_checkouts SET status = 'paid', payment_id = ?, paid_at = NOW() WHERE ref = ?", [payment.payment_id, ref]);
+    console.log(`pro: ${locked.plan} granted for checkout ${ref} (${paid}¢ USD)`);
     return "paid";
-  } catch (err) {
-    await connection.rollback().catch(() => {});
-    throw err;
-  } finally {
-    connection.release();
-  }
+  });
 }
 
 /** The buyer's own check after returning from Dodo; only the account that started the checkout may ask. */
 async function confirm(account, ref) {
   if (!enabled()) throw new ProError("Payments aren't open yet. Please try again soon.", 503, "payments_off");
-  const [rows] = await getPool().execute("SELECT account_key FROM pro_checkouts WHERE ref = ?", [String(ref)]);
+  const { rows } = await getPool().query("SELECT account_key FROM pro_checkouts WHERE ref = ?", [String(ref)]);
   if (!rows.length || rows[0].account_key !== account.key) {
     throw new ProError("That checkout wasn't found.", 404, "checkout_not_found");
   }
   return settle(String(ref));
+}
+
+/** The account's paid checkouts, newest first. */
+async function payments(account) {
+  const { rows } = await getPool().query(
+    `SELECT c.ref, c.plan, p.name, c.amount, c.days, c.paid_at FROM pro_checkouts c LEFT JOIN pro_plans p ON p.id = c.plan
+     WHERE c.account_key = ? AND c.status = 'paid' ORDER BY c.paid_at DESC LIMIT 100`,
+    [account.key]
+  );
+  return rows.map((row) => ({ id: row.ref, plan: row.name || row.plan, amount: dollars(row.amount), days: checkoutDays(row), paidAt: row.paid_at }));
 }
 
 // Payments from the business's other products reach this webhook too; they carry no ref of ours.
@@ -247,4 +212,4 @@ async function handleWebhook(event) {
   if (typeof ref === "string" && ref) await settle(ref);
 }
 
-module.exports = { listPlans, ProError, enabled, start, createCheckout, confirm, verifyWebhook, handleWebhook };
+module.exports = { listPlans, ProError, enabled, mode, createCheckout, confirm, payments, verifyWebhook, handleWebhook };

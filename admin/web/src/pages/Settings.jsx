@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Check, ChevronRight, Crown, KeyRound, Layers, Monitor, Moon, Sun, Tags } from "lucide-react";
+import { Check, ChevronRight, Crown, KeyRound, Layers, Monitor, Moon, Server, Sun, Tags } from "lucide-react";
 import { signOut } from "../lib/api.js";
 import { useSite } from "../lib/site.js";
 import { THEME_OPTIONS, useThemePref } from "../lib/theme.js";
@@ -61,7 +61,7 @@ export default function Settings() {
         ))}
       </Group>
 
-      <Group title="Member Pro">
+      <Group title="Pro">
         <Link to="/settings/pro-plans" className="settings-row">
           <RowIcon icon={Crown} tone="light" />
           <span className="settings-label">Plans and prices</span>
@@ -73,6 +73,11 @@ export default function Settings() {
         <Link to="/workspaces" className="settings-row">
           <RowIcon icon={Layers} tone="green" />
           <span className="settings-label">Workspaces</span>
+          <ChevronRight size={18} strokeWidth={2} className="settings-chevron" />
+        </Link>
+        <Link to="/settings/apps" className="settings-row">
+          <RowIcon icon={Server} tone="blue" />
+          <span className="settings-label">Apps</span>
           <ChevronRight size={18} strokeWidth={2} className="settings-chevron" />
         </Link>
         <Link to="/categories" className="settings-row">

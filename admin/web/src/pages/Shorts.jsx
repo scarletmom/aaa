@@ -1,16 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Crown, Ellipsis, Eye, EyeOff, PencilLine, Plus, Search, Trash2 } from "lucide-react";
+import { Copy, Crown, Download, Ellipsis, Eye, EyeOff, FileUp, PencilLine, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatDate, shortPath } from "../lib/content.js";
+import { useCopyLink } from "../lib/copyLink.js";
 import { Button, Segmented, Switch, TextInput, Tip } from "../ui/controls.jsx";
 import { Menu, useFeedback } from "../ui/overlays.jsx";
 import { SetupNotice, Thumb, isSetupError, useThumbnailsPref } from "../ui/site.jsx";
+import CsvImportDialog from "../ui/CsvImportDialog.jsx";
+import CsvExportDialog from "../ui/CsvExportDialog.jsx";
+import { SHORT_COLUMNS } from "../lib/exportColumns.js";
 import { HeaderActions, HeaderPlus } from "../layout/headerBack.jsx";
 import { usePhone } from "../lib/useMediaQuery.js";
 import { BulkBar, HeadSelect, RowSelect, useSelection } from "../ui/bulk.jsx";
 import { useUrlFilters } from "../lib/urlFilters.js";
 
+const IMPORT = {
+  title: "Import shorts",
+  endpoint: "/api/shorts/import",
+  uploadsEndpoint: "/api/shorts/thumbnail-uploads",
+  noun: "short",
+  intro: (
+    <>
+      Paste CSV, or choose or drop a file. Columns:{" "}
+      <span className="mono">id, title, video_url, thumbnail, duration, category, created_at, access_level, enabled</span>. Only title and video_url are needed,
+      and the header row is optional. A category that doesn't exist yet is created, access_level is pro (default) or free, and enabled defaults to yes. Thumbnails
+      keep their links. Rows whose video_url is already saved are skipped.
+    </>
+  ),
+};
+const EXPORT = { file: "shorts", noun: ["short", "shorts"], columns: SHORT_COLUMNS };
 const ACCESS_OPTIONS = [
   { value: "free", label: "Free" },
   { value: "pro", label: "Pro" },
@@ -20,6 +39,7 @@ export default function Shorts() {
   const phone = usePhone();
   const navigate = useNavigate();
   const { confirm, toast } = useFeedback();
+  const copyLink = useCopyLink();
   const [params, setFilter] = useUrlFilters();
   const rawQuery = params.get("q") || "";
   const query = rawQuery.trim().toLowerCase();
@@ -28,10 +48,16 @@ export default function Shorts() {
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [showThumbs, setShowThumbs] = useThumbnailsPref();
 
-  useEffect(() => {
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const load = () =>
     api("/api/shorts")
       .then(setShorts)
       .catch((err) => (isSetupError(err) ? setSetupNeeded(true) : toast(err.message, "error")));
+
+  useEffect(() => {
+    load();
   }, []);
 
   const visible = useMemo(
@@ -55,7 +81,7 @@ export default function Shorts() {
     setShorts((list) => list.map((s) => (s.id === short.id ? { ...s, free } : s)));
     try {
       await api(`/api/shorts/${short.id}/free`, { method: "POST", body: { free } });
-      toast(free ? `“${short.title}” is free to watch` : `“${short.title}” is for Member Pro`);
+      toast(free ? `“${short.title}” is free to watch` : `“${short.title}” is for Pro`);
     } catch (err) {
       setShorts((list) => list.map((s) => (s.id === short.id ? { ...s, free: !free } : s)));
       toast(err.message, "error");
@@ -88,12 +114,27 @@ export default function Shorts() {
         {!setupNeeded &&
           (phone ? (
             <HeaderActions>
-              <HeaderPlus label="New short" onClick={() => navigate("/shorts/new")} />
+              <Menu
+                trigger={<HeaderPlus label="Add" />}
+                items={[
+                  { label: "New short", icon: Plus, onSelect: () => navigate("/shorts/new") },
+                  { label: "Import CSV", icon: FileUp, onSelect: () => setImportOpen(true) },
+                  shorts?.length > 0 && { label: "Export CSV", icon: Download, onSelect: () => setExportOpen(true) },
+                ]}
+              />
             </HeaderActions>
           ) : (
-            <Button variant="primary" icon={Plus} onClick={() => navigate("/shorts/new")}>
-              New short
-            </Button>
+            <div className="home-head-actions">
+              <Button icon={FileUp} onClick={() => setImportOpen(true)}>
+                Import CSV
+              </Button>
+              <Button icon={Download} disabled={!shorts?.length} onClick={() => setExportOpen(true)}>
+                Export CSV
+              </Button>
+              <Button variant="primary" icon={Plus} onClick={() => navigate("/shorts/new")}>
+                New short
+              </Button>
+            </div>
           ))}
       </div>
 
@@ -142,6 +183,7 @@ export default function Shorts() {
             noun={["short", "shorts"]}
             endpoint="/api/shorts/delete"
             description="They leave the Shorts shelf and feed. This can't be undone."
+            onExport={() => setExportOpen(true)}
             onDeleted={(ids) => setShorts((list) => list.filter((s) => !ids.has(s.id)))}
           />
           <div className="cat-list">
@@ -197,6 +239,7 @@ export default function Shorts() {
                       trigger={<Button variant="ghost" size="sm" icon={Ellipsis} aria-label="Short actions" />}
                       items={[
                         { label: "Edit", icon: PencilLine, onSelect: open },
+                        short.shareUrl && { label: "Copy short link", icon: Copy, onSelect: () => copyLink(short.shareUrl, "Short link copied") },
                         short.free
                           ? { label: "Make Pro", icon: Crown, onSelect: () => setFree(short, false) }
                           : { label: "Make free", icon: Crown, onSelect: () => setFree(short, true) },
@@ -213,6 +256,14 @@ export default function Shorts() {
           </div>
         </>
       )}
+
+      <CsvImportDialog config={IMPORT} open={importOpen} onOpenChange={setImportOpen} onImported={load} />
+      <CsvExportDialog
+        config={EXPORT}
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        rows={{ selected: visible.filter((s) => selection.has(s.id)), shown: visible, all: shorts || [] }}
+      />
     </div>
   );
 }
