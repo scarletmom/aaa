@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Sends an encrypted MySQL backup made by db-backup-cloudflare to a PostgreSQL database.
-# Usage: ./mysql-to-postgres.sh [backup.sql.gz.gpg] [postgresql-url] [--replace]
+# Usage: ./mysql-to-postgres.sh [backup.sql.gz.gpg] [postgresql-url] [--skip-terabox] [--replace]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
   cat <<USAGE
-Usage: $0 [backup.sql.gz.gpg] [postgresql-url] [--replace]
+Usage: $0 [backup.sql.gz.gpg] [postgresql-url] [--skip-terabox] [--replace]
 
   backup           the file from Google Drive: db-backups/<name>/<name>_<date>.sql.gz.gpg
                    Left out, the newest one in ~/Downloads is offered.
@@ -15,11 +15,12 @@ Usage: $0 [backup.sql.gz.gpg] [postgresql-url] [--replace]
   postgresql-url   postgresql://user:password@host:5432/database
                    Left out, it is read from POSTGRES_URL or asked for, which keeps the
                    password out of your shell history.
+  --skip-terabox   leave out the Terabox videos and their views
   --replace        delete what the PostgreSQL database already holds first
 
 The backup's passphrase is asked for, or read from BACKUP_PASSPHRASE.
 
-Example: $0 ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg
+Example: $0 ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg --skip-terabox
 USAGE
 }
 
@@ -39,11 +40,11 @@ newest_download() {
 
 file=""
 url="${POSTGRES_URL:-}"
-replace=""
+options=()
 for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
-    --replace) replace="--replace" ;;
+    --replace|--skip-terabox) options+=("$arg") ;;
     postgres://*|postgresql://*) url="$arg" ;;
     -*) fail "Unknown option: $arg" ;;
     *://*) fail "The database URL must start with postgresql://" ;;
@@ -84,4 +85,4 @@ fi
 target="${url##*@}"
 echo "Sending $(basename "$file") to ${target%%\?*}"
 # A real environment variable wins over server/.env, which still supplies ACCOUNT_PEPPER.
-DATABASE_URL="$url" exec node --env-file-if-exists=.env scripts/import-mysql-backup.js "$file" ${replace:+"$replace"}
+DATABASE_URL="$url" exec node --env-file-if-exists=.env scripts/import-mysql-backup.js "$file" ${options[@]+"${options[@]}"}

@@ -22,7 +22,7 @@ To test on a phone on the same Wi-Fi, open `http://<this computer's IP>:5174` (m
 
 | Address | What it is |
 | --- | --- |
-| `/` | Video Search: Instagram link → clip → frame → matching videos |
+| `/` | Video Search: Instagram reel or post → a frame of its video or one of its photos → matching videos |
 | `/photo/` | Photo Search: the same results from a photo |
 | `/videos/` | Videos, for signed-in members: videos, shorts, Terabox, categories, history (`?v=<id>&ep=N&t=<seconds>` to watch). Guests go to `/signin/?next=…` and come back |
 | `/play/` | Player for any stream or file link (`?url=`) |
@@ -37,7 +37,9 @@ To test on a phone on the same Wi-Fi, open `http://<this computer's IP>:5174` (m
 
 ## Search
 
-`src/lib/finder.ts` calls the server. Loading a link carries a search pass (`src/lib/searchPass.ts`), good for two hours; each search with a frame or a photo solves a Turnstile check of its own (`src/lib/captcha.ts`). A check is invisible unless Cloudflare wants the visitor to act. `src/lib/searchUsage.ts` shows what the server says is left today; the server does the counting. Results show a thumbnail, title, type and similarity. Their links never reach the page: `MatchPlayer.tsx` sends a result's two ids to the server, which resolves the video and answers with an endpoint for the site's player. Watching needs an account.
+`src/lib/finder.ts` calls the server. Loading a link carries a search pass (`src/lib/searchPass.ts`), good for two hours; each search with a frame or a photo solves a Turnstile check of its own (`src/lib/captcha.ts`). A check is invisible unless Cloudflare wants the visitor to act. `src/lib/searchUsage.ts` shows what the server says is left today; the server does the counting. Results show a thumbnail, title, type and similarity. Their links never reach the page: `MatchPlayer.tsx` sends a result's two ids to the server, which resolves the video and answers with an endpoint for the site's player. Watching needs an account. A result that can't be played shows only its domain, and the whole link to a Pro.
+
+A finished search is kept for the tab in `sessionStorage` (`src/lib/keptSearch.ts`), because signing in to Pro reloads the page to stop the ads. It belongs to the account that is signed in: logging out or changing account drops it.
 
 ## Blog
 

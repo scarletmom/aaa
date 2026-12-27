@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { passEndsAt } from '@/lib/adFree';
+import { claimSearches, watchForSignOut } from '@/lib/keptSearch';
 import { onSignedOutElsewhere, renewSession } from '@/lib/renewSession';
 import { useSession } from '@/lib/session';
 import AuthDialog from './AuthDialog';
@@ -13,13 +14,18 @@ const RETRY_MS = 5 * 60 * 1000;
 export default function AccountSync() {
   // Why this device was just signed out, when the server says (another device took its place).
   const [signedOutNotice, setSignedOutNotice] = useState('');
-  const pass = useSession()?.adFree ?? null;
+  const session = useSession();
+  const pass = session?.adFree ?? null;
+  const accountId = session?.id ?? '';
 
   useEffect(() => {
     const stop = onSignedOutElsewhere(setSignedOutNotice);
     renewSession();
     return stop;
   }, []);
+
+  useEffect(watchForSignOut, []);
+  useEffect(() => { if (accountId) claimSearches(accountId); }, [accountId]);
 
   useEffect(() => {
     const endsAt = passEndsAt(pass);

@@ -529,16 +529,21 @@ app.post(
   wrap(maybeSignedIn),
   wrap(async (req, res) => {
     const reel = finder.reelOf(req.body?.url);
-    if (!reel) return res.status(400).json({ error: "That isn't a link to an Instagram video." });
+    if (!reel) return res.status(400).json({ error: "That isn't a link to an Instagram reel or post." });
     await countedSearch(req, res, searchLimits.itemKey("clip", reel.key), async () => {
-      const id = await finder.loadClip(reel, searchLimits.visitorKey(clientIp(req)));
-      return { id, link: reel.url, video: publicUrl(req, `api/search/clips/${id}/video`).href };
+      const { id, media } = await finder.loadClip(reel, searchLimits.visitorKey(clientIp(req)));
+      const at = (path) => publicUrl(req, `api/search/clips/${id}/media/${path}`).href;
+      return {
+        id,
+        link: reel.url,
+        media: media.map(({ type, thumbnail }, index) => ({ type, url: at(index), thumbnail: thumbnail ? at(`${index}/thumbnail`) : "" })),
+      };
     });
   })
 );
 
 // Only the visitor who loaded the clip knows its id.
-app.get("/api/search/clips/:id/video", wrap(finder.streamClip));
+app.get("/api/search/clips/:id/media/:index/:thumbnail(thumbnail)?", wrap(finder.streamClip));
 
 app.post(
   "/api/search/clips/:id/matches",
@@ -579,7 +584,7 @@ app.post(
       await resultPlayer.open(searchId, resultId);
     } catch (err) {
       if (!(err instanceof finder.FinderError)) throw err;
-      return res.status(err.status).json({ error: err.message, code: err.code });
+      return res.status(err.status).json({ error: err.message, code: err.code, ...resultPlayer.whereabouts(err, req.account.role === accounts.ROLES.pro) });
     }
     const play = publicUrl(req, "api/search/play");
     play.searchParams.set("token", tokens.signResultPlay(searchId, resultId));

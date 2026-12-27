@@ -16,7 +16,7 @@ import { useSearch } from './useSearch';
 /** A photo → videos with that picture. */
 export default function PhotoSearch() {
   const [problem, setProblem] = useState('');
-  const { search, start, clear } = useSearch(searchPhoto);
+  const { search, start, pick, clear } = useSearch('photo', searchPhoto, null);
   const { recent, remember, forget } = useRecentPictures();
 
   const take = useCallback(async (file: File | null) => {
@@ -69,8 +69,9 @@ export default function PhotoSearch() {
         search={search}
         backLabel="Use another photo"
         onBack={clear}
+        onPick={pick}
         onRetry={() => start(search.picture)}
-        problem={search.error?.code === 'daily_limit' ? <LimitCard onSignedIn={() => start(search.picture)} /> : undefined}
+        problem={search.error?.code === 'daily_limit' ? <LimitCard onSignedIn={() => start(search.picture, true)} /> : undefined}
       />
     );
   }

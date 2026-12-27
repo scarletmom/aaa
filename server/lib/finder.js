@@ -1,5 +1,5 @@
-// Video Search. An Instagram link goes through the admin's "Reel · Download video" workflow, and a frame of that video is
-// then searched with like any photo.
+// Video Search. An Instagram link goes through the admin's "Reel · Download video" workflow, and a photo of that post or a
+// frame of its video is then searched with like any photo.
 const crypto = require("node:crypto");
 const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
@@ -14,6 +14,10 @@ const MAX_FRAMES = 30;
 const HOSTS = new Set(["instagram.com", "instagr.am"]);
 const POST_PATH = /^\/(?:[\w.]+\/)?(?:share\/)?(?:reels?|p|tv)\/([\w-]+)/;
 const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
+const IMAGE_FILE = /\.(jpe?g|png|webp|avif|heic)$/i;
+// Not SVG: opened on its own, it could run a script on this server's address.
+const IMAGE_TYPE = /^image\/(jpeg|png|webp|gif|avif|heic)\b/i;
+const MAX_MEDIA = 20;
 const BROWSER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 /** `{ url, key }` for a link to one Instagram reel or post, or null. `key` is what the admin saves the reel under. */
@@ -32,27 +36,28 @@ function reelOf(value) {
 
 const isHttp = (value) => typeof value === "string" && /^https?:\/\//i.test(value.trim());
 
-function looksLikeVideo(item) {
-  if (item.videoUrl) return true;
-  if (item.type) return /video|reel|clip/i.test(String(item.type));
-  try {
-    return VIDEO_FILE.test(new URL(item.url).pathname);
-  } catch {
-    return false;
-  }
+const pathOf = (url) => (URL.canParse(url) ? new URL(url).pathname : "");
+const isVideo = (item, url) => Boolean(item.videoUrl) || (item.type ? /video|reel|clip/i.test(String(item.type)) : VIDEO_FILE.test(pathOf(url)));
+
+function mediaItem(item) {
+  const url = item?.videoUrl ?? item?.url ?? item?.imageUrl;
+  if (!isHttp(url)) return null;
+  const thumbnail = [item.thumbnailUrl, item.thumbnail].find(isHttp);
+  return { type: isVideo(item, url) ? "video" : "image", source: url.trim(), thumbnail: thumbnail ? thumbnail.trim() : "" };
 }
 
-/** The first video in the workflow's answer, in any shape the admin's Reel to post page accepts. */
-function videoUrlOf(result) {
+/** The videos and photos in the workflow's answer, in any shape the admin's Reel to post page accepts. */
+function mediaOf(result) {
   for (const media of [result?.media, result?.url, result?.body?.media, result?.result]) {
     if (!media || typeof media !== "object") continue;
-    const items = Array.isArray(media.items) ? media.items : [media];
-    const video = items.find((item) => item && looksLikeVideo(item) && isHttp(item.videoUrl ?? item.url));
-    if (video) return (video.videoUrl ?? video.url).trim();
-    if (items.length) return "";
+    const items = (Array.isArray(media.items) ? media.items : [media]).map(mediaItem).filter(Boolean);
+    if (items.length) return items.slice(0, MAX_MEDIA);
   }
+  if (Array.isArray(result?.items)) return result.items.map(mediaItem).filter(Boolean).slice(0, MAX_MEDIA);
+  // Workflows from before posts with photos answer with only the video's address.
   const bare = [result?.url, result?.mp4, result?.videoUrl, result?.video].find(isHttp);
-  return bare ? bare.trim() : "";
+  if (bare) return [{ type: IMAGE_FILE.test(pathOf(bare.trim())) ? "image" : "video", source: bare.trim(), thumbnail: "" }];
+  return [mediaItem(result)].filter(Boolean);
 }
 
 async function download(url) {
@@ -80,7 +85,7 @@ function clipOf(id) {
   return null;
 }
 
-/** Gets the video behind a reel and keeps it for `visitor`. Resolves to the clip's id. */
+/** Gets what's in a reel or post and keeps it for `visitor`. Resolves to `{ id, media }`. */
 async function loadClip(reel, visitor) {
   let result;
   try {
@@ -88,29 +93,33 @@ async function loadClip(reel, visitor) {
   } catch (err) {
     if (err instanceof FinderError) throw err;
     console.error(`video search ${reel.key}: ${err.message}`);
-    throw new FinderError("That video couldn't be loaded. It may be private or removed. Check the link and try again.", 502, "clip_failed");
+    throw new FinderError("That post couldn't be loaded. It may be private or removed. Check the link and try again.", 502, "clip_failed");
   }
-  const source = videoUrlOf(result);
-  if (!source) throw new FinderError("That post has no video in it. Use Photo Search for pictures.", 422, "no_video");
-  return keep({ source, visitor });
+  const media = mediaOf(result);
+  if (!media.length) throw new FinderError("No video or photo was found in that post. Take a screenshot and use Photo Search.", 422, "no_media");
+  return { id: keep({ media, visitor }), media };
 }
 
 const PASSED_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges", "last-modified", "etag"];
 
-/** Streams a kept clip through this server: the browser can only copy frames from a video that allows it (CORS). */
+/** Streams an item of a kept clip through this server: the browser can only copy pictures from a host that allows it (CORS). */
 async function streamClip(req, res) {
   const clip = clipOf(req.params.id);
   if (!clip) return res.status(404).json({ error: "This clip has expired. Load the link again." });
+  const item = clip.media[Number(req.params.index)];
+  const source = req.params.thumbnail ? item?.thumbnail : item?.source;
+  if (!source) return res.status(404).json({ error: "This post has nothing there." });
+  const isPicture = Boolean(req.params.thumbnail) || item.type === "image";
   const controller = new AbortController();
   res.on("close", () => controller.abort());
   try {
-    const upstream = await fetch(clip.source, {
+    const upstream = await fetch(source, {
       headers: { "User-Agent": BROWSER_AGENT, Accept: "*/*", ...(req.headers.range ? { Range: req.headers.range } : {}) },
       signal: controller.signal,
     });
-    if (!upstream.ok || !upstream.body) {
+    if (!upstream.ok || !upstream.body || (isPicture && !IMAGE_TYPE.test(upstream.headers.get("content-type") || ""))) {
       await upstream.body?.cancel();
-      return res.status(502).json({ error: "The video didn't load. Load the link again." });
+      return res.status(502).json({ error: "It didn't load. Load the link again." });
     }
     const encoded = upstream.headers.has("content-encoding");
     res.status(upstream.status);
@@ -124,7 +133,7 @@ async function streamClip(req, res) {
     if (controller.signal.aborted) return;
     console.error(`clip stream: ${err.message}`);
     if (res.headersSent) res.destroy();
-    else res.status(502).json({ error: "The video didn't load. Load the link again." });
+    else res.status(502).json({ error: "It didn't load. Load the link again." });
   }
 }
 
@@ -137,4 +146,4 @@ async function searchFrame(clipId, visitor, image, searcher) {
   return photoSearch.search(image, { searcher, kind: "frame" });
 }
 
-module.exports = { FinderError, reelOf, videoUrlOf, loadClip, streamClip, searchFrame };
+module.exports = { FinderError, reelOf, mediaOf, loadClip, streamClip, searchFrame };

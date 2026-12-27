@@ -1,5 +1,5 @@
-// Plays a search result on the site. Its own link never leaves the server: a Delivery workflow turns it into the stream
-// or page the player gets.
+// Plays a search result on the site: a Delivery workflow turns its link into the stream or page the player gets. The link
+// itself is only for a Pro, and only when it can't be played here.
 const photoSearch = require("./photoSearch");
 const { FinderError } = require("./studio");
 const { resolvedOnly } = require("./workflows");
@@ -17,7 +17,7 @@ async function resolve(searchId, resultId) {
   } catch (err) {
     console.error(`search result ${searchId}/${resultId}: ${err.message}`);
     if (err.temporary) throw new FinderError("The video didn't load. Please try again.", 503, "try_again");
-    throw new FinderError("This video can't be played right now. Try another one.", 502, "not_playable");
+    throw Object.assign(new FinderError("This video can't open here.", 502, "not_playable"), { link: result.url });
   }
 }
 
@@ -39,4 +39,10 @@ function open(searchId, resultId) {
   return entry.loading;
 }
 
-module.exports = { open };
+/** Where a result that can't be played is found: its domain for everyone, the whole link for a Pro. */
+function whereabouts({ link }, isPro) {
+  if (!link) return {};
+  return { domain: new URL(link).hostname.replace(/^www\./, ""), ...(isPro && { link }) };
+}
+
+module.exports = { open, whereabouts };

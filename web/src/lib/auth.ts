@@ -1,4 +1,5 @@
 import { apiRequest } from './api';
+import { forgetSearches } from './keptSearch';
 import { DEFAULT_ROLE, isRole, type Role } from './roles';
 import { clearSession, getSession } from './session';
 
@@ -79,6 +80,7 @@ export async function refreshAccount(account: Account): Promise<Account> {
 export function logOut() {
   const session = getSession();
   clearSession();
+  forgetSearches();
   if (session) apiRequest('/api/logout', { method: 'POST', token: session.token }).catch(() => {});
 }
 

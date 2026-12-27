@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import type { Account } from './auth';
 import { DEFAULT_ROLE, isRole } from './roles';
 
-const SESSION_KEY = 'iplays-session';
+export const SESSION_KEY = 'iplays-session';
 
 export type Session = Account;
 

@@ -69,20 +69,19 @@ interface SearchViewProps {
   backLabel: string;
   onBack: () => void;
   onRetry: () => void;
+  onPick: (match: VideoMatch) => void;
   /** Shown instead of the error text, e.g. for the daily limit. */
   problem?: ReactNode;
 }
 
-export default function SearchView({ search, backLabel, onBack, onRetry, problem }: SearchViewProps) {
+export default function SearchView({ search, backLabel, onBack, onRetry, onPick, problem }: SearchViewProps) {
   const { picture, status, matches, error } = search;
   const hydrated = useHydrated();
   const signedIn = Boolean(useSession()) || !hydrated;
   /** What a guest wants to watch, while they sign in. */
   const [wanted, setWanted] = useState<VideoMatch | null>(null);
-  const [picked, setPicked] = useState<VideoMatch | null>(null);
-  // A pick from an earlier search doesn't count.
-  const playing = signedIn && picked && matches.includes(picked) ? picked : null;
-  const watch = (match: VideoMatch) => (signedIn ? setPicked(match) : setWanted(match));
+  const playing = (signedIn && matches.find((match) => match.id === search.picked)) || null;
+  const watch = (match: VideoMatch) => (signedIn ? onPick(match) : setWanted(match));
   const best = playing ? null : matches[0];
   const others = matches.filter((match) => match !== playing && match !== best);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -144,7 +143,7 @@ export default function SearchView({ search, backLabel, onBack, onRetry, problem
           {others.map((match) => <OtherMatch key={match.id} match={match} locked={!signedIn} onWatch={() => watch(match)} />)}
         </ul>
       )}
-      <AuthDialog open={Boolean(wanted)} onClose={() => setWanted(null)} onSignedIn={() => setPicked(wanted)} initialMode="register" />
+      <AuthDialog open={Boolean(wanted)} onClose={() => setWanted(null)} onSignedIn={() => { if (wanted) onPick(wanted); }} initialMode="register" />
     </section>
   );
 }

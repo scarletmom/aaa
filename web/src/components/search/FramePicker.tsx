@@ -1,8 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
-import type { Clip } from '@/lib/finder';
 import { captureFrame, clock, type Picture } from '@/lib/frames';
 import { ChevronIcon, MutedIcon, PauseIcon, PlayIcon, SearchIcon, VolumeIcon } from '../ui/Icons';
 import { primaryButton } from '../ui/styles';
@@ -11,7 +10,10 @@ import FilmStrip, { type FilmStripHandle } from './FilmStrip';
 const STEP_SECONDS = 0.1;
 
 interface FramePickerProps {
-  clip: Clip;
+  /** The video's address. */
+  src: string;
+  /** The post's link, or its other videos and photos to choose from. */
+  heading: ReactNode;
   /** The time picked before, when coming back from a search. */
   startAt: number | null;
   onPick: (picture: Picture, seconds: number) => void;
@@ -20,7 +22,7 @@ interface FramePickerProps {
 
 const roundButton = 'grid size-12 flex-none place-items-center rounded-full bg-surface-2 text-fg transition-colors hover:bg-line';
 
-export default function FramePicker({ clip, startAt, onPick, onChangeLink }: FramePickerProps) {
+export default function FramePicker({ src, heading, startAt, onPick, onChangeLink }: FramePickerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const strip = useRef<FilmStripHandle>(null);
   const waitingSeek = useRef<number | null>(null);
@@ -88,14 +90,14 @@ export default function FramePicker({ clip, startAt, onPick, onChangeLink }: Fra
   const soundLabel = muted ? 'Turn sound on' : 'Turn sound off';
   return (
     <section aria-label="Pick a frame" className="flex flex-col">
-      <p className="mb-3 truncate text-center text-[15px] text-muted">{clip.link.replace(/^https:\/\/www\./, '').replace(/\/$/, '')}</p>
+      {heading}
 
-      {/* 474px is everything else on a phone screen, so the controls stay above the search button. */}
+      {/* 474px is everything else on a phone screen (--more adds the row of a post's items), so the controls stay above the search button. */}
       <div className="grid min-h-[150px] place-items-center">
         <div className="relative">
           <video
             ref={video}
-            src={clip.video}
+            src={src}
             crossOrigin="anonymous"
             muted={muted}
             playsInline
@@ -109,7 +111,7 @@ export default function FramePicker({ clip, startAt, onPick, onChangeLink }: Fra
             onPause={() => setPlaying(false)}
             onVolumeChange={({ currentTarget }) => setMuted(currentTarget.muted)}
             onError={() => setError('This video couldn’t be opened. Check the link and load it again.')}
-            className={cn('max-h-[clamp(150px,calc(100svh-474px),560px)] max-w-full rounded-2xl bg-film sm:rounded-3xl', !size && 'invisible')}
+            className={cn('max-h-[clamp(150px,calc(100svh-474px-var(--more,0px)),560px)] max-w-full rounded-2xl bg-film sm:rounded-3xl', !size && 'invisible')}
           />
           {size && (
             <button
@@ -129,7 +131,7 @@ export default function FramePicker({ clip, startAt, onPick, onChangeLink }: Fra
         {size && (
           <FilmStrip
             ref={strip}
-            src={clip.video}
+            src={src}
             duration={size.duration}
             aspect={size.aspect}
             startAt={startAt}

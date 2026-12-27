@@ -27,7 +27,7 @@ const ABOUT_YOU: { name: string; text: ReactNode }[] = [
   { name: 'Searches', text: 'How many you made today and what they found. We keep the results, not the picture you searched with.' },
   { name: 'Visits', text: 'The page, your IP address and the rough location it points to, your device and your browser. Deleted after 90 days.' },
   { name: 'Payments', text: 'The plan, the amount and the payment’s number. Dodo Payments takes the payment, so we never see your card.' },
-  { name: 'On your device', text: 'Your sign-in, theme, comments, recent photos and where you stopped in a video stay in your browser.' },
+  { name: 'On your device', text: 'Your sign-in, theme, comments, recent photos, last search and where you stopped in a video stay in your browser.' },
 ];
 
 const OTHERS: { name: string; text: string }[] = [
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
               </div>
             ))}
           </dl>
-          <p>When you search with an Instagram link, the clip passes through our server so you can pick a frame. We don’t save it.</p>
+          <p>When you search with an Instagram link, its video or photos pass through our server so you can pick one to search with. We don’t save them.</p>
         </Section>
 
         <Section title="Who else is involved">

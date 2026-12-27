@@ -117,14 +117,14 @@ The blogsite is `NEWS_SITE_URL` here, so CORS allows it; in local development th
 | Step | What happens |
 | ---- | ------------ |
 | Pass | `POST /api/search/pass` checks a Turnstile token and answers with a pass tied to the visitor's address, good for 2 hours. Loading a link needs it in `X-Search-Pass`. Searching with a frame or a photo needs a new Turnstile token of its own in `X-Captcha-Token`, which works once. |
-| Clip | `POST /api/search/clips` runs the admin's `reel-download` workflow over `<STUDIO_URL>/run/reel-download` with `REEL_DOWNLOAD_API_KEY`, and keeps the video's address for 30 minutes. The browser plays it through `/api/search/clips/:id/video`, because it can only copy frames from a video that allows it. |
+| Clip | `POST /api/search/clips` runs the admin's `reel-download` workflow over `<STUDIO_URL>/run/reel-download` with `REEL_DOWNLOAD_API_KEY`, and keeps the addresses of the reel's video, or of every video and photo in a post (at most 20), for 30 minutes. It takes the same answers as the admin's Reel to post page: `{ media }` with a `videoUrl`, or with `items` of `{ type, url, thumbnailUrl }`. The browser opens them through `/api/search/clips/:id/media/:index` (`/thumbnail` for the small still), because it can only copy pictures from a host that allows it. |
 | Frame, photo | `lib/photoSearch.js` makes two JPEG copies, at most 1000 and 300 px on the longest side, and runs the admin's `photo-search` workflow over `<STUDIO_URL>/run/photo-search` with `PHOTO_SEARCH_API_KEY`. |
 | Save | What the workflow returns is saved in `photo_searches`: the results, who searched (an account's `public_id` or a guest's hashed address) and when. The picture isn't kept. |
-| Results | `id`, `searchId`, `type`, `thumbnail`, `title` and `similarity`, best first. Never `url`, for anyone. |
+| Results | `id`, `searchId`, `type`, `thumbnail`, `title` and `similarity`, best first. Never `url`. |
 | Watch | `POST /api/search/results/:searchId/:id/play`, for someone signed in, reads the saved `url` and runs it through the active Delivery workflows as `/api/play` does (`lib/resultPlayer.js`). The page gets a signed `/api/search/play?token=` for the player, good for 3 hours, which answers with what the workflow returned. |
 
 A result only plays when a Delivery workflow turns its link into another one. When none matches, or it fails, the visitor
-is told the video can't be played, whatever the workflow's **On error** says: the link itself is never sent. A result
+is told the video can't be played, whatever the workflow's **On error** says: the answer carries only the link's `domain`, and the whole `link` for a Pro. A result
 whose `type` is `iframe` is shown as a page, any other as a stream. An `id` that is a link or used twice is replaced, and
 a `title` or `thumbnail` that is the link itself is left out.
 
@@ -206,6 +206,7 @@ database in `DATABASE_URL`. It needs `gpg` (macOS: `brew install gnupg`), and as
 ```bash
 npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg            # a new database
 npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg --replace  # deletes what the database holds first
+npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg --skip-terabox  # without Terabox videos
 DATABASE_URL='postgresql://…' npm run db:import -- backup.sql.gz.gpg         # another database than .env's
 ```
 
@@ -318,7 +319,7 @@ browser's network info, device, OS, browser, language and screen. the admin show
 | GET  | `/api/account/payments` | the same | `{ payments: [{ id, plan, amount, days, paidAt }] }` |
 | POST | `/api/search/pass` | `{ captcha }` | `{ pass, expiresIn }` |
 | GET  | `/api/search/usage` | optional account JWT | `{ unlimited, limit, used, remaining, resetsAt }` |
-| POST | `/api/search/clips` | pass, optional account JWT, `{ url }` | `{ id, link, video, usage }`. 429 `daily_limit`, 403 `captcha_needed` |
+| POST | `/api/search/clips` | pass, optional account JWT, `{ url }` | `{ id, link, media: [{ type, url, thumbnail }], usage }`. 429 `daily_limit`, 403 `captcha_needed` |
 | POST | `/api/search/clips/:id/matches` | Turnstile token in `X-Captcha-Token`, optional account JWT, an image as the body | `{ matches: [{ id, searchId, type, title, thumbnail, similarity }] }` |
 | POST | `/api/search/photos` | Turnstile token in `X-Captcha-Token`, optional account JWT, an image as the body | the same with `usage` |
 | POST | `/api/search/results/:searchId/:id/play` | `Bearer <account JWT>` | `{ play }`: the player's endpoint for a result. 404 `result_gone`, 502 `not_playable`, 503 `try_again` |

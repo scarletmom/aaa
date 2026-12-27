@@ -18,6 +18,8 @@ function toPicture(source: CanvasImageSource, width: number, height: number, max
 
 export const captureFrame = (video: HTMLVideoElement) => toPicture(video, video.videoWidth, video.videoHeight, SEARCH_SIZE);
 
+export const captureImage = (image: HTMLImageElement) => toPicture(image, image.naturalWidth, image.naturalHeight, SEARCH_SIZE);
+
 /** Turns an uploaded file upright and shrinks it. Rejects for formats the browser can't open. */
 export async function readPhoto(file: Blob): Promise<Picture> {
   const bitmap = await createImageBitmap(file);

@@ -1,6 +1,7 @@
 // Loads a MySQL backup made by db-backup-cloudflare into the PostgreSQL database in DATABASE_URL.
 //   npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg            into a new database
 //   npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg --replace  deletes what the database holds first
+//   npm run db:import -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg --skip-terabox  leaves out Terabox videos
 //   npm run db:fill-numbers -- ~/Downloads/mydb_2026-12-20_23-50.sql.gz.gpg      only fills in missing account numbers
 // Decrypted .sql.gz and .sql files work too. The passphrase is asked for, or read from BACKUP_PASSPHRASE.
 // Everything happens in one transaction, so a failed import changes nothing.
@@ -19,6 +20,7 @@ const { isAccountNumber, keyFor, newPublicId } = require("../lib/accounts");
 const BATCH_ROWS = 1000;
 // The schema and the server fill these on a new database, so rows here don't mean it is in use.
 const FILLED_BY_DEFAULT = new Set(["pro_plans", "server_settings", "schema_migrations"]);
+const TERABOX_TABLES = new Set(["terabox_videos", "terabox_video_views"]);
 // Columns that older versions of the apps had and no longer use.
 const DROPPED_COLUMNS = { accounts: ["token_version"] };
 // Backups from before account numbers were stored as keys hold them in account_number.
@@ -26,11 +28,16 @@ const RENAMED_COLUMNS = { accounts: { account_number: "account_key" }, pro_check
 
 function parseArgs(argv) {
   const files = argv.filter((arg) => !arg.startsWith("--"));
-  const unknown = argv.find((arg) => arg.startsWith("--") && !["--replace", "--numbers-only"].includes(arg));
+  const unknown = argv.find((arg) => arg.startsWith("--") && !["--replace", "--numbers-only", "--skip-terabox"].includes(arg));
   if (unknown) throw new Error(`Unknown option ${unknown}`);
   if (files.length !== 1) throw new Error("Give one backup file, e.g. npm run db:import -- backup.sql.gz.gpg");
   if (!fs.existsSync(files[0])) throw new Error(`There is no file ${files[0]}`);
-  return { file: files[0], replace: argv.includes("--replace"), numbersOnly: argv.includes("--numbers-only") };
+  return {
+    file: files[0],
+    replace: argv.includes("--replace"),
+    numbersOnly: argv.includes("--numbers-only"),
+    leftOut: argv.includes("--skip-terabox") ? TERABOX_TABLES : new Set(),
+  };
 }
 
 function askPassphrase() {
@@ -305,7 +312,7 @@ async function fillOnly(file) {
   console.log(`The backup has ${numbers.length} account numbers. Filled in ${filled}; ${missing} accounts still have none.`);
 }
 
-async function load(tx, file) {
+async function load(tx, file, leftOut) {
   const target = await targetColumns(tx);
   const loaded = new Map();
   const skipped = new Map();
@@ -321,12 +328,13 @@ async function load(tx, file) {
 
   await readDump(file, {
     onTable({ name, nextId }) {
-      if (!target.has(name)) return skipped.set(name, 0);
+      // Set for left-out tables too, so new rows don't take ids the old ones use, in case those are loaded later.
+      if (target.has(name)) nextIds.set(name, nextId);
+      if (!target.has(name) || leftOut.has(name)) return skipped.set(name, 0);
       loaded.set(name, 0);
-      nextIds.set(name, nextId);
     },
     async onRow(table, columns, source) {
-      if (!target.has(table)) return skipped.set(table, skipped.get(table) + 1);
+      if (skipped.has(table)) return skipped.set(table, skipped.get(table) + 1);
       if (source.length !== columns.length) throw new Error(`A row of ${table} has ${source.length} values for ${columns.length} columns`);
       if (!plans.has(table)) plans.set(table, planFor(table, columns, target.get(table)));
       const plan = plans.get(table);
@@ -362,7 +370,7 @@ async function pepperMatches(tx) {
 }
 
 async function main() {
-  const { file, replace, numbersOnly } = parseArgs(process.argv.slice(2));
+  const { file, replace, numbersOnly, leftOut } = parseArgs(process.argv.slice(2));
   if (!config.database.configured) throw new Error("DATABASE_URL isn't set");
   if (numbersOnly) return fillOnly(file);
   const { loaded, skipped, updates, workspaces, pepperOk } = await getPool().transaction(async (tx) => {
@@ -370,7 +378,7 @@ async function main() {
     await clearTarget(tx, replace);
     // The dump lists tables by name, so a row can come before the one it refers to.
     await tx.query("SET CONSTRAINTS ALL DEFERRED");
-    const result = await load(tx, file);
+    const result = await load(tx, file, leftOut);
     await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
     // Backups from before posts could be in several categories only have each one's main category.
     await tx.query(
@@ -384,7 +392,7 @@ async function main() {
   });
 
   for (const [table, count] of loaded) console.log(`  ${String(count).padStart(8)}  ${table}`);
-  for (const [table, count] of skipped) console.log(`  ${String(count).padStart(8)}  ${table}: skipped, no app here uses it`);
+  for (const [table, count] of skipped) console.log(`  ${String(count).padStart(8)}  ${table}: skipped, ${leftOut.has(table) ? "left out with --skip-terabox" : "no app here uses it"}`);
   if (updates.length) console.log(`\nUpdated to the current version: ${updates.join(", ")}`);
   console.log("\nImported. Restart the server and the admin if they are running.");
   if (workspaces) console.log("Workspaces still point at their MySQL databases: enter each one's PostgreSQL URL on the admin's Workspaces page.");

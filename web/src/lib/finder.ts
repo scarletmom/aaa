@@ -4,10 +4,18 @@ import { forgetSearchPass, searchPass } from './searchPass';
 import { type SearchUsage, setSearchUsage } from './searchUsage';
 import { getSession } from './session';
 
+export interface ClipMedia {
+  type: 'video' | 'image';
+  /** Our server's copy; it allows cross-origin reads, so the page can copy a picture out of it. */
+  url: string;
+  /** A still for lists, or ''. */
+  thumbnail: string;
+}
+
+/** What's in an Instagram reel or post. */
 export interface Clip {
   id: string;
-  /** Our server's copy of the stream; it allows cross-origin reads, so the page can copy a frame out of it. */
-  video: string;
+  media: ClipMedia[];
   /** The Instagram post it came from. */
   link: string;
 }
@@ -51,10 +59,10 @@ async function search<T>(path: string, body: unknown, prove: Proof, signal: Abor
   }
 }
 
-/** Gets the video behind an Instagram link. This is the search that counts for the day. */
+/** Gets the videos and photos behind an Instagram link. This is the search that counts for the day. */
 export const loadClip = (link: string, signal: AbortSignal) => search<Clip>('/api/search/clips', { url: link }, withPass, signal);
 
-/** Searches with a frame of a loaded clip. Results come best first. */
+/** Searches with a frame or photo of a loaded clip. Results come best first. */
 export const searchFrame = async (clipId: string, frame: Blob, signal: AbortSignal) =>
   (await search<{ matches: VideoMatch[] }>(`/api/search/clips/${encodeURIComponent(clipId)}/matches`, frame, withNewCheck, signal)).matches;
 

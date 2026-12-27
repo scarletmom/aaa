@@ -6,7 +6,7 @@ import '@/styles/film.css';
 
 export const metadata = pageMetadata({
   title: 'Find the full video from an Instagram reel | iplays.link',
-  description: 'Paste an Instagram reel or post link, stop on the frame you want and find the full video it comes from. Five free searches a day, no account needed.',
+  description: 'Paste an Instagram reel or post link, pick the frame or photo you want and find the full video it comes from. Five free searches a day, no account needed.',
   path: '/',
   fullTitle: true,
 });
