@@ -199,6 +199,8 @@ router.post("/posts/delete", handle(async (req, res) => res.json({ deleted: awai
 
 router.get("/visits", handle(async (req, res) => res.json(await visits.list(req.query))));
 
+router.get("/visits/:visitor", handle(async (req, res) => res.json(await visits.history(req.params.visitor, req.query))));
+
 router.get("/categories", handle(async (req, res) => res.json(await categories.list())));
 
 router.get(

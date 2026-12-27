@@ -1110,8 +1110,7 @@
   border-top: 0;
 }
 
-.visit-row:hover,
-.visit-row[aria-expanded="true"] {
+.visit-row:hover {
   background: rgb(var(--ink) / 0.025);
 }
 
@@ -1179,20 +1178,96 @@
 
 .visit-chevron {
   color: var(--text-3);
-  transition: transform var(--fast) var(--ease);
 }
 
-.visit-row[aria-expanded="true"] .visit-chevron {
-  transform: rotate(180deg);
+.dialog.visitor-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(760px, calc(100vh - 48px));
+  padding: 0;
 }
 
-.visit-details {
+.visitor-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 16px 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.visitor-dialog .dialog-text {
+  margin-top: 2px;
+}
+
+.visitor-dialog-body {
+  min-height: 0;
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.visitor-details {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 12px 24px;
-  padding: 16px 20px 20px;
+}
+
+.visitor-details .is-wide {
+  grid-column: 1 / -1;
+}
+
+.visit-history-title {
+  margin-top: 24px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.visit-history-loading {
+  margin-top: 12px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.visit-history {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visit-history-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
   border-top: 1px solid var(--line);
-  background: var(--bg-deep);
+  font-size: 13px;
+}
+
+.visit-history-item:first-child {
+  border-top: 0;
+}
+
+.visit-history-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.visit-history-note,
+.visit-history-item time {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.visit-history-item time,
+.visit-history-item .visit-ads {
+  flex: none;
+  white-space: nowrap;
 }
 
 .visit-detail {
@@ -1258,10 +1333,6 @@
   .visit-row .col-device,
   .visit-row .col-page {
     display: none;
-  }
-
-  .visit-details {
-    padding-inline: 12px;
   }
 }
 

@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Bot, ChevronDown, Monitor, Search, Smartphone, Tablet, UserRound, X } from "lucide-react";
+import { Dialog } from "radix-ui";
+import { Bot, ChevronRight, Monitor, Search, Smartphone, Tablet, UserRound, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { formatCount, formatDate } from "../lib/content.js";
 import { Button, Select, TextInput } from "../ui/controls.jsx";
@@ -10,7 +11,7 @@ import { PlanBadge, UserId } from "../ui/members.jsx";
 import { pickParam, useUrlFilters } from "../lib/urlFilters.js";
 
 const AD_FILTERS = [
-  { value: "all", label: "All visits" },
+  { value: "all", label: "All visitors" },
   { value: "blocked", label: "Ads blocked" },
   { value: "clear", label: "Ads not blocked" },
 ];
@@ -32,7 +33,7 @@ function AdBlockCell({ blocked }) {
   return blocked ? <span className="visit-ads visit-ads-on">Blocked</span> : <span className="visit-ads">No</span>;
 }
 
-const adBlockText = (blocked) => (blocked === null ? "" : blocked ? "Yes, ads were blocked" : "No");
+const viewsText = (views) => `${formatCount(views)} page ${views === 1 ? "view" : "views"}`;
 
 const percent = (share) => `${Math.round(share * 100)}%`;
 
@@ -53,10 +54,10 @@ function Stat({ label, value, note }) {
   );
 }
 
-function Detail({ label, children }) {
-  if (children === null || children === undefined || children === "") return null;
+function Detail({ label, wide = false, children }) {
+  if (!children) return null;
   return (
-    <div className="visit-detail">
+    <div className={`visit-detail ${wide ? "is-wide" : ""}`}>
       <span>{label}</span>
       <span>{children}</span>
     </div>
@@ -144,10 +145,10 @@ function MemberSummary({ member, onClear }) {
   );
 }
 
-function VisitDetails({ visit: v, onPickMember }) {
+function VisitorDetails({ visitor: v, onPickMember }) {
   const map = v.latitude !== null && `https://www.google.com/maps?q=${v.latitude},${v.longitude}`;
   return (
-    <div className="visit-details">
+    <div className="visitor-details">
       <Detail label="IP address">
         <span className="mono">{v.ip}</span>
       </Detail>
@@ -164,19 +165,104 @@ function VisitDetails({ visit: v, onPickMember }) {
       <Detail label="Connection">{connectionText(v)}</Detail>
       <Detail label="Timezone">{[v.timezone, v.clientTimezone && v.clientTimezone !== v.timezone && `device says ${v.clientTimezone}`].filter(Boolean).join(", ")}</Detail>
       <Detail label="Device">{[v.device, v.os, v.browser].filter(Boolean).join(" · ")}</Detail>
-      <Detail label="Ad blocker">{adBlockText(v.adBlocked)}</Detail>
       <Detail label="Screen">{v.screen}</Detail>
       <Detail label="Language">{v.language}</Detail>
-      <Detail label="Page">
-        <span className="mono">{v.path}</span>
-      </Detail>
-      <Detail label="Came from">{v.referrer && <span className="mono">{v.referrer}</span>}</Detail>
       <Detail label="Member">{v.member && <MemberLink member={v.member} onPick={onPickMember} />}</Detail>
-      <Detail label="User ID">{v.member && <UserId id={v.member.id} />}</Detail>
+      <Detail label="User ID" wide>{v.member && <UserId id={v.member.id} />}</Detail>
       <Detail label="Visitor ID">{v.visitorId && <span className="mono">{v.visitorId}</span>}</Detail>
-      <Detail label="Time">{new Date(v.at).toLocaleString()}</Detail>
-      <Detail label="User agent">{v.userAgent && <span className="mono visit-ua">{v.userAgent}</span>}</Detail>
+      <Detail label="User agent" wide>{v.userAgent && <span className="mono visit-ua">{v.userAgent}</span>}</Detail>
     </div>
+  );
+}
+
+function HistoryItem({ visit: v, visitor }) {
+  const notes = [
+    v.referrer && `from ${v.referrer}`,
+    v.ip !== visitor.ip && `${v.ip}, ${place(v)}`,
+    v.member && v.member.id !== visitor.member?.id && `as ${v.member.name}`,
+    v.site === "videos" && "Old videos site",
+  ].filter(Boolean);
+  return (
+    <li className="visit-history-item">
+      <span className="visit-history-page">
+        <span className="mono">{v.path || "/"}</span>
+        {notes.length > 0 && <span className="visit-history-note">{notes.join(" · ")}</span>}
+      </span>
+      {v.adBlocked && <span className="visit-ads visit-ads-on">Ads blocked</span>}
+      <time dateTime={v.at} title={new Date(v.at).toLocaleString()}>
+        {timeFormat.format(new Date(v.at))}
+      </time>
+    </li>
+  );
+}
+
+function VisitorDialog({ visitor, onPickMember }) {
+  const { toast } = useFeedback();
+  const [history, setHistory] = useState(null);
+  const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const url = `/api/visits/${encodeURIComponent(visitor.visitor)}`;
+
+  useEffect(() => {
+    let current = true;
+    api(url)
+      .then((result) => current && setHistory(result))
+      .catch((err) => current && setError(err.message));
+    return () => {
+      current = false;
+    };
+  }, [url]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const more = await api(`${url}?before=${history.next}`);
+      setHistory((current) => ({ visits: [...current.visits, ...more.visits], next: more.next }));
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <Dialog.Content className="dialog visitor-dialog" aria-describedby={undefined}>
+      <div className="visitor-dialog-head">
+        <div>
+          <Dialog.Title className="dialog-title">
+            {visitor.member ? visitor.member.name : <><span aria-hidden="true">{flag(visitor.countryCode)}</span> {place(visitor)}</>}
+          </Dialog.Title>
+          <p className="dialog-text">
+            {viewsText(visitor.views)}
+          </p>
+        </div>
+        <Dialog.Close asChild>
+          <Button variant="ghost" size="sm" icon={X} aria-label="Close" />
+        </Dialog.Close>
+      </div>
+      <div className="visitor-dialog-body">
+        <VisitorDetails visitor={visitor} onPickMember={onPickMember} />
+        <h3 className="visit-history-title">Pages visited</h3>
+        {error ? (
+          <p className="form-error">{error}</p>
+        ) : !history ? (
+          <p className="visit-history-loading">Loading…</p>
+        ) : (
+          <ol className="visit-history">
+            {history.visits.map((v) => (
+              <HistoryItem key={v.id} visit={v} visitor={visitor} />
+            ))}
+          </ol>
+        )}
+        {history?.next && (
+          <div className="visit-more">
+            <Button size="sm" onClick={loadMore} loading={loadingMore}>
+              Load older pages
+            </Button>
+          </div>
+        )}
+      </div>
+    </Dialog.Content>
   );
 }
 
@@ -220,7 +306,7 @@ export default function Visits() {
     setLoadingMore(true);
     try {
       const more = await api(url(data.next));
-      setData((current) => ({ ...current, visits: [...current.visits, ...more.visits], next: more.next }));
+      setData((current) => ({ ...current, visitors: [...current.visitors, ...more.visitors], next: more.next }));
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -315,14 +401,14 @@ export default function Visits() {
             <div key={i} className="visit-row post-skeleton" />
           ))}
         </div>
-      ) : data.visits.length === 0 ? (
+      ) : data.visitors.length === 0 ? (
         <div className="empty-state">
-          <h2>{query || user || ads !== "all" ? "No visits match" : "No visits yet"}</h2>
+          <h2>{query || user || ads !== "all" ? "No visitors match" : "No visits yet"}</h2>
           <p>
             {query
               ? `Nothing matches “${query}”`
               : ads !== "all"
-              ? `No visits with ads ${ads === "blocked" ? "blocked" : "not blocked"} yet`
+              ? `No visitors with ads ${ads === "blocked" ? "blocked" : "not blocked"} yet`
               : "Visits show up here once people open the blogsite"}
           </p>
         </div>
@@ -332,56 +418,52 @@ export default function Visits() {
             <span>Location</span>
             <span>Network</span>
             <span className="col-device">Device</span>
-            <span className="col-page">Page</span>
+            <span className="col-page">Last page</span>
             <span>Ad blocker</span>
-            <span>When</span>
+            <span className="visit-when">Last visit</span>
           </div>
-          {data.visits.map((v) => {
+          {data.visitors.map((v) => {
             const DeviceIcon = DEVICE_ICONS[v.device] || Monitor;
-            const expanded = open === v.id;
-            const toggle = () => setOpen(expanded ? null : v.id);
             return (
-              <Fragment key={v.id}>
-                <div
-                  className="visit-row"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={expanded}
-                  onClick={toggle}
-                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle())}
-                >
-                  <span className="visit-cell">
-                    <span className="visit-main">
-                      <span aria-hidden="true">{flag(v.countryCode)}</span> {place(v)}
-                    </span>
-                    <span className="visit-sub">
-                      {v.member ? <MemberLink member={v.member} onPick={pickMember} /> : v.city || v.region ? v.country : ""}
-                    </span>
+              <div
+                key={v.visitor}
+                className="visit-row"
+                role="button"
+                tabIndex={0}
+                aria-haspopup="dialog"
+                onClick={() => setOpen(v)}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen(v))}
+              >
+                <span className="visit-cell">
+                  <span className="visit-main">
+                    <span aria-hidden="true">{flag(v.countryCode)}</span> {place(v)}
                   </span>
-                  <span className="visit-cell">
-                    <span className="visit-main mono">{v.ip}</span>
-                    <span className="visit-sub">{v.isp || "Unknown ISP"}</span>
+                  <span className="visit-sub">
+                    {v.member ? <MemberLink member={v.member} onPick={pickMember} /> : v.city || v.region ? v.country : ""}
                   </span>
-                  <span className="visit-cell col-device">
-                    <span className="visit-main">
-                      <DeviceIcon size={14} aria-label={v.device} /> {v.browser || "Unknown browser"}
-                    </span>
-                    <span className="visit-sub">{[v.os, v.connectionType].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="visit-cell">
+                  <span className="visit-main mono">{v.ip}</span>
+                  <span className="visit-sub">{v.isp || "Unknown ISP"}</span>
+                </span>
+                <span className="visit-cell col-device">
+                  <span className="visit-main">
+                    <DeviceIcon size={14} aria-label={v.device} /> {v.browser || "Unknown browser"}
                   </span>
-                  <span className="visit-cell col-page">
-                    <span className="visit-main mono">{v.path || "/"}</span>
-                    {v.site === "videos" && <span className="visit-sub">Old videos site</span>}
-                  </span>
-                  <span className="visit-cell">
-                    <AdBlockCell blocked={v.adBlocked} />
-                  </span>
-                  <span className="visit-when">
-                    <span>{timeAgo(v.at)}</span>
-                    <ChevronDown size={14} className="visit-chevron" aria-hidden="true" />
-                  </span>
-                </div>
-                {expanded && <VisitDetails visit={v} onPickMember={pickMember} />}
-              </Fragment>
+                  <span className="visit-sub">{[v.os, v.connectionType].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="visit-cell col-page">
+                  <span className="visit-main mono">{v.path || "/"}</span>
+                  <span className="visit-sub">{[viewsText(v.views), v.site === "videos" && "Old videos site"].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="visit-cell">
+                  <AdBlockCell blocked={v.adBlocked} />
+                </span>
+                <span className="visit-when">
+                  <span>{timeAgo(v.at)}</span>
+                  <ChevronRight size={14} className="visit-chevron" aria-hidden="true" />
+                </span>
+              </div>
             );
           })}
         </div>
@@ -390,10 +472,17 @@ export default function Visits() {
       {data?.next && (
         <div className="visit-more">
           <Button onClick={loadMore} loading={loadingMore}>
-            Load older visits
+            Load more visitors
           </Button>
         </div>
       )}
+
+      <Dialog.Root open={Boolean(open)} onOpenChange={(isOpen) => !isOpen && setOpen(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="overlay" />
+          {open && <VisitorDialog visitor={open} onPickMember={pickMember} />}
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

@@ -286,6 +286,33 @@
     background: var(--line-strong);
   }
 
+  .dialog.visitor-dialog {
+    display: block;
+  }
+
+  .visitor-dialog-head,
+  .visitor-dialog-body {
+    padding-inline: 0;
+  }
+
+  .visitor-dialog-head {
+    padding-top: 0;
+  }
+
+  .visitor-dialog-body {
+    padding-bottom: 0;
+    overflow: visible;
+  }
+
+  .visit-history-item {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .visit-history-page {
+    flex-basis: 100%;
+  }
+
   .dialog-title {
     font-size: 18px;
   }

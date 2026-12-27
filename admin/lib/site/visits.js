@@ -10,6 +10,10 @@ const DEVICE_LIMIT = 6;
 const MEMBER_SQL = `(account_id = ? OR (account_id IS NULL AND visitor_id IN
   (SELECT visitor_id FROM visits WHERE account_id = ? AND visitor_id IS NOT NULL)))`;
 
+// A browser that keeps no visitor id is told apart by its IP. The two never look alike: ids have no "." or ":".
+const VISITOR_KEY = "COALESCE(visitor_id, ip)";
+const VISITOR_SQL = (key) => `(visitor_id = ${key} OR (visitor_id IS NULL AND ip = ${key}))`;
+
 function toVisit(row) {
   return {
     id: Number(row.id),
@@ -69,13 +73,13 @@ async function adBlockSummary(base, visitorsWeek) {
     getPool().query(
       `SELECT COUNT(*) AS week,
               COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '1 day') AS today,
-              COUNT(DISTINCT COALESCE(visitor_id, ip)) AS visitors,
-              COUNT(DISTINCT CASE WHEN brave THEN COALESCE(visitor_id, ip) END) AS brave
+              COUNT(DISTINCT ${VISITOR_KEY}) AS visitors,
+              COUNT(DISTINCT CASE WHEN brave THEN ${VISITOR_KEY} END) AS brave
          FROM adblock_visits WHERE ${sql([])}`,
       base.args
     ),
     getPool().query(
-      `SELECT browser, COUNT(DISTINCT COALESCE(visitor_id, ip)) AS count
+      `SELECT browser, COUNT(DISTINCT ${VISITOR_KEY}) AS count
          FROM adblock_visits WHERE ${sql([])}
         GROUP BY browser ORDER BY count DESC LIMIT 6`,
       base.args
@@ -152,7 +156,7 @@ async function summary(base) {
   const { rows: [totals] } = await getPool().query(
     `SELECT COUNT(*) AS week,
             COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '1 day') AS today,
-            COUNT(DISTINCT COALESCE(visitor_id, ip)) AS visitors
+            COUNT(DISTINCT ${VISITOR_KEY}) AS visitors
        FROM visits WHERE ${sql([])}`,
     base.args
   );
@@ -174,28 +178,52 @@ async function summary(base) {
 
 const AD_FILTERS = { blocked: "ad_blocked", clear: "NOT ad_blocked" };
 
+const cursorId = (before) => {
+  const id = Number(before);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+async function withMembers(rows) {
+  const visits = rows.map(toVisit);
+  const members = await membersByIds([...new Set(visits.map((v) => v.accountId).filter(Boolean))]);
+  return visits.map((visit) => ({ ...visit, member: members.get(visit.accountId) || null }));
+}
+
+// One row per visitor: their latest matching visit, with how many page views they have in all.
 async function list({ q, user, ads, before }) {
   const base = filters({ q, user });
   // Only the list: the summary keeps counting every visit, so the ad blocker share stays meaningful.
   const where = [...base.where, ...(AD_FILTERS[ads] ? [AD_FILTERS[ads]] : [])];
-  const args = [...base.args];
-  const cursor = Number(before);
-  if (Number.isSafeInteger(cursor) && cursor > 0) {
-    where.push("id < ?");
-    args.push(cursor);
-  }
+  const cursor = cursorId(before);
   const { rows } = await getPool().query(
-    `SELECT * FROM visits ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ${PAGE_SIZE + 1}`,
-    args
+    `SELECT v.*, latest.visitor,
+            (SELECT COUNT(*) FROM visits WHERE ${VISITOR_SQL("latest.visitor")}) AS views
+       FROM (SELECT ${VISITOR_KEY} AS visitor, MAX(id) AS id
+               FROM visits ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+              GROUP BY 1 ${cursor ? "HAVING MAX(id) < ?" : ""}
+              ORDER BY 2 DESC LIMIT ${PAGE_SIZE + 1}) latest
+       JOIN visits v ON v.id = latest.id
+      ORDER BY v.id DESC`,
+    cursor ? [...base.args, cursor] : base.args
   );
-  const visits = rows.slice(0, PAGE_SIZE).map(toVisit);
-  const members = await membersByIds([...new Set(visits.map((v) => v.accountId).filter(Boolean))]);
-  for (const visit of visits) visit.member = members.get(visit.accountId) || null;
+  const page = rows.slice(0, PAGE_SIZE);
+  const visits = await withMembers(page);
   return {
-    visits,
+    visitors: visits.map((visit, i) => ({ ...visit, visitor: page[i].visitor, views: page[i].views })),
     next: rows.length > PAGE_SIZE ? visits.at(-1).id : null,
     ...(before ? {} : { summary: await summary(base), ...(PUBLIC_ID.test(user || "") ? { member: await memberSummary(user) } : {}) }),
   };
 }
 
-module.exports = { list };
+/** Everything one visitor opened, newest first. `visitor` is the key `list` gives each row. */
+async function history(visitor, { before }) {
+  const cursor = cursorId(before);
+  const { rows } = await getPool().query(
+    `SELECT * FROM visits WHERE ${VISITOR_SQL("?")} ${cursor ? "AND id < ?" : ""} ORDER BY id DESC LIMIT ${PAGE_SIZE + 1}`,
+    [visitor, visitor, ...(cursor ? [cursor] : [])]
+  );
+  const visits = await withMembers(rows.slice(0, PAGE_SIZE));
+  return { visits, next: rows.length > PAGE_SIZE ? visits.at(-1).id : null };
+}
+
+module.exports = { list, history };

@@ -78,11 +78,13 @@ sections show a setup notice and Workflows keep working.
   number** issues another, like the site's own "new number": the old one stops working, every device is
   signed out, and the account keeps its plan, Pro time, payments and visits. It
   needs `ACCOUNT_PEPPER` and refuses to run unless it matches the server's (`server_settings`).
-- **Visits**: page views with a member's name on the ones made while signed in. Picking a name (or
-  `/visits?user=<public id>`) lists that member's visits, plus those from the same browsers while signed
-  out, with every place and device they've used. Search also matches member names. Each visit's **Ad blocker**
-  column says whether ads were blocked on it, and the **Ad blocker** filter (`/visits?ads=blocked` or
-  `ads=clear`) lists only those. The **Ad blocker** card shows the share of last week's visitors who blocked ads, by browser, and a member's page shows how often they did.
+- **Visits**: one row per visitor (a browser, or an IP when it keeps no visitor ID) with their latest visit, and the
+  member's name if they were signed in. Opening a row shows the visitor's details and every page they opened,
+  newest first. Picking a name (or `/visits?user=<public id>`) lists that member's browsers, signed out
+  visits included, with every place and device they've used. Search also matches member names. With a search or
+  filter, a row shows the visitor's latest visit that matches. The **Ad blocker**
+  column says whether ads were blocked on that visit, and the **Ad blocker** filter (`/visits?ads=blocked` or
+  `ads=clear`) lists only visitors with such a visit. The **Ad blocker** card shows the share of last week's visitors who blocked ads, by browser, and a member's page shows how often they did.
 
 ### Export CSV
 
